@@ -10,6 +10,15 @@ BPReveal 5.x
 BPReveal 5.2.x
 ^^^^^^^^^^^^^^
 
+BPReveal 5.2.3, DATEDATEDATE
+''''''''''''''''''''''''''''
+
+BUG FIXES:
+    * Fixed a bug in the adaptive loss callback that prevented you from using
+      a ``counts-loss-weight`` of zero, even if the adaptive algorithm was turned
+      off. (Thanks to Minal for reporting the bug)
+
+
 BPReveal 5.2.2, 2025-09-29
 ''''''''''''''''''''''''''
 

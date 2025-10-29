@@ -64,11 +64,13 @@ class FixLossCallback(Callback):
                 # non-validation losses are just missing the characters
                 # 'val', and so they'd also match validation losses.
                 if re.fullmatch(valProfileRe, lossName):
-                    totalValLoss += head["profile-loss-weight"] * logs[lossName]
+                    logs[lossName] *= head["profile-loss-weight"]
+                    totalValLoss += logs[lossName]
                 elif re.fullmatch(valCountsRe, lossName):
                     totalValLoss += logs[lossName]
                 elif re.fullmatch(profileRe, lossName):
-                    totalLoss += head["profile-loss-weight"] * logs[lossName]
+                    logs[lossName] *= head["profile-loss-weight"]
+                    totalLoss += logs[lossName]
                 elif re.fullmatch(countsRe, lossName):
                     totalLoss += logs[lossName]
         if totalLoss != 0:
@@ -261,12 +263,13 @@ class ApplyAdaptiveCountsLoss(Callback):
         valTotalLoss = 0
         for head in self.heads:
             _, _, vpl, vcl = self.getLosses(epoch, head["head-name"])
-            valTotalLoss += vpl * float(head["profile-loss-weight"])
+            valTotalLoss += vpl
 
             λVar = head["INTERNAL_λ-variable"]
             curλ = λVar.read_value()
             oldλ = self.λHistory[head["head-name"]][epoch]
-            valTotalLoss += vcl * curλ / oldλ
+            if curλ > 0:
+                valTotalLoss += vcl * curλ / oldλ
         logUtils.debug(f"Calculated new loss of {valTotalLoss} on epoch {epoch}, "
                        f"with original loss {logs["val_loss"]}")
         return valTotalLoss
@@ -419,10 +422,6 @@ class DisplayCallback(Callback):
 
     printLocationsBatch = {}
     """What row should each data type go on in the batch pane?"""
-    multipliers = {}
-    """For a given data type, what constant should it be multiplied by
-    for display? This is used to weight profile losses by profile-loss-weight.
-    """
     prevEpochLogs = None
     """The logs from last epoch"""
     lastBatchTime: float
@@ -495,8 +494,6 @@ class DisplayCallback(Callback):
                     profileLosses.append(lossName)
                     profileLosses.append("val_" + lossName)
                     profileLosses.append("EPOCH_SPACER")
-                    self.multipliers[lossName] = head["profile-loss-weight"]
-                    self.multipliers["val_" + lossName] = head["profile-loss-weight"]
                     foundInHeads = True
                     break
                 if re.fullmatch(countsRe, lossName):

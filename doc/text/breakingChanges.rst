@@ -55,6 +55,16 @@ When BPReveal 6.0.0 is released, the following breaking changes will occur:
 BPReveal 5.x
 ------------
 
+BPReveal 5.2.3
+^^^^^^^^^^^^^^
+
+When BPReveal 5.2.3 was released, the following breaking change occurred:
+
+1. When you specify a profile-loss-weight, the reported loss components in the logs
+   and history JSON will be pre-multiplied by this weight. Previously, the reported
+   loss was not scaled by the appropriate weight in the logs. (The behavior was,
+   and remains, correct in the actual training, just the logs are affected).
+
 BPReveal 5.2.1
 ^^^^^^^^^^^^^^
 When BPReveal 5.2.1 was released, the following breaking changes occurred:

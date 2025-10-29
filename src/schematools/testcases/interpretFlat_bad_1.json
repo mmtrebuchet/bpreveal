@@ -1,0 +1,17 @@
+{
+    "genome": "/n/data1/genomes/indexes/mm10/mm10.fa",
+    "bed-file": "/n/projects/cm2363/public-bpreveal/5.2.1-rc1/repo/test/acceptance/oskn-5.2.1-rc1/bed/interp.bed",
+    "model-file": "/n/projects/cm2363/public-bpreveal/5.2.1-rc1/repo/test/acceptance/oskn-5.2.1-rc1/models/joint_residual.keras",
+    "input-length": 3056,
+    "output-length": 1000,
+    "heads": 4,
+    "head-id": 3,
+    "profile-task-ids": [
+        0,
+        1
+    ],
+    "profile-h5": "/n/projects/cm2363/public-bpreveal/5.2.1-rc1/repo/test/acceptance/oskn-5.2.1-rc1/shap/ism_nanog_residual_profile.h5",
+    "counts-h5": "/n/projects/cm2363/public-bpreveal/5.2.1-rc1/repo/test/acceptance/oskn-5.2.1-rc1/shap/ism_nanog_residual_counts.h5",
+    "kmer-size": 11,
+    "verbosity": "INFO"
+}

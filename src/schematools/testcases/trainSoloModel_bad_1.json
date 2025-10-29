@@ -1,0 +1,34 @@
+{
+    "settings": {
+        "output-prefix": "solo_00_5M",
+        "epochs": 200,
+        "max-jitter": 50,
+        "early-stopping-patience": 5,
+        "batch-size": 128,
+        "learning-rate": 0.004,
+        "learning-rate-plateau-patience": 3,
+        "architecture": {
+            "architecture-name": "bpnet",
+            "input-length": 3056,
+            "output-length": 1000,
+            "model-name": "solo_0_5M",
+            "model-args": "",
+            "filters": 16,
+            "layers": 9,
+            "input-filter-width": 7,
+            "output-filter-width": 7
+        }
+    },
+    "train-data": "/n/projects/mk2953/Projects/Binning/ChipNexus_model_output/downsample_byreads/Oct4/input/peak_5M_train.h5",
+    "val-data": "/n/projects/mk2953/Projects/Binning/ChipNexus_model_output/downsample_byreads/Oct4/input/peak_5M_val.h5",
+    "heads": [
+        {
+            "num-tasks": 2,
+            "profile-loss-weight": 0,
+            "head-name": "solo_00_5M_Oct4",
+            "counts-loss-weight": 10,
+            "counts-loss-fract-target": 0.1
+        }
+    ],
+    "verbosity": "DEBUG"
+}
