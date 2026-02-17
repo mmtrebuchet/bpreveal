@@ -107,6 +107,9 @@
         "color-spec": {
             "oneOf": [
                 {
+                    "type": "string"
+                },
+                {
                     "type": "array",
                     "minItems": 3,
                     "maxItems": 4,
