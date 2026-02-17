@@ -510,7 +510,7 @@ def oneHotEncode(sequence: str, allowN: bool = False, alphabet: str = "ACGT") ->
         # initializing the array.
         initFunc = np.empty
     ret = initFunc((len(sequence), len(alphabet)), dtype=ONEHOT_T)
-    ordSeq = np.fromstring(sequence, np.int8)  # type:ignore
+    ordSeq = np.frombuffer(sequence.encode("utf-8"), np.int8)
     for i, base in enumerate(alphabet):
         ret[:, i] = (ordSeq == ord(base)) + (ordSeq == ord(base.lower()))
     if not allowN:
