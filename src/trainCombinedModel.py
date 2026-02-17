@@ -50,7 +50,7 @@ API
 """
 import sys
 import bpreveal.schema
-import bpreveal.internal.disableTensorflowLogging  # pylint: disable=unused-import # noqa
+import bpreveal.internal.disableTensorflowLogging  # noqa
 from bpreveal import utils
 if __name__ == "__main__":
     utils.setMemoryGrowth()

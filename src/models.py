@@ -348,7 +348,6 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
     It is an error to call this function with an inconsistent network structure,
     such as an input that is too short.
     """
-    # pylint: disable=unsubscriptable-object
     logUtils.debug("Building combined model.")
     biasModel.trainable = False
     residualModel = soloModel(inputLength=inputLength, outputLength=outputLength,
@@ -402,12 +401,10 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
             # "negative peak set" is meaningless, like in MNase.
             # I use an identity layer so that I can rename it so there's not a spooky
             # 'solo' loss component in a combined model.
-            # pylint: disable=no-member
             addCounts = klayers.Identity(name=f"combined_logcounts_{headName}")\
                 (residualModel.outputs[i + numHeads])  # type: ignore  # noqa
         combinedProfileHeads.append(addProfile)
         combinedCountsHeads.append(addCounts)
-    # pylint: enable=no-member
     combModel = kmodels.Model(inputs=inputLayer,
                               outputs=combinedProfileHeads + combinedCountsHeads,
                               name="combined_model")

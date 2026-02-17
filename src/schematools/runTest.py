@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Make sure that all of the schemas are correct by testing them on known good and bad inputs."""
 # flake8: noqa: T201
-import json
 import os
 import argparse
 import jsonschema
@@ -13,14 +12,17 @@ p.add_argument("--show-correct", help="Show a note when a test is successful.",
 args = p.parse_args()
 
 
-def runTest(schema, jsonFname, good):
+def runTest(schema: dict, jsonFname: str, good: bool):
     """Given a schema and a json name, check whether it passes or not.
 
     Runs the test against the given schema, and also checks all other
     BPReveal schemas to make sure the json doesn't validate as any of them.
 
-    If good is True, then it is an error if it fails to pass.
-    If good is False, then it is an error if it passes.
+    :param schema: The schema to check against.
+    :param jsonFname: The JSON file on disk to check.
+    :param good: If True, it is an error if the check fails.
+        If False, it is an error if the check succeeds.
+        (i.e., should this json file be expected to pass the schema?)
     """
     dats = interpreter.evalFile("testcases/" + jsonFname)
     try:

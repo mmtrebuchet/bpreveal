@@ -271,8 +271,8 @@ import matplotlib.figure
 from matplotlib.axes import Axes as AXES_T
 
 from bpreveal import logUtils
-from bpreveal.internal.constants import DNA_COLOR_SPEC_T, ONEHOT_T, PRED_AR_T, ONEHOT_AR_T, \
-    FONT_FAMILY, FONT_SIZE_TICKS, FONT_SIZE_LABELS, NUM_BASES, PRED_T
+from bpreveal.internal.constants import DNA_COLOR_SPEC_T, MOTIF_FLOAT_T, ONEHOT_T, PRED_AR_T, \
+    ONEHOT_AR_T, FONT_FAMILY, FONT_SIZE_TICKS, FONT_SIZE_LABELS, NUM_BASES, PRED_T
 import bpreveal.internal.plotUtils as pu
 from bpreveal import utils
 from bpreveal import motifUtils
@@ -730,7 +730,7 @@ def plotModiscoPattern(pattern: motifUtils.Pattern,  # pylint: disable=too-many-
 
     yvals = np.arange(len(pattern.seqlets), 0, -1)
 
-    def plotStat(stat: np.ndarray, axPos: float, name: str, rightTicks: bool) -> AXES_T:
+    def plotStat(stat: list[MOTIF_FLOAT_T], axPos: float, name: str, rightTicks: bool) -> AXES_T:
         """Plot a given statistic.
 
         :param stat: The values to be plotted.
@@ -739,10 +739,10 @@ def plotModiscoPattern(pattern: motifUtils.Pattern,  # pylint: disable=too-many-
         :param rightTicks: Should ticks be on the right side?
         :return: An Axes with the data plotted in it.
         """
-        stat = np.array(stat)
+        statAr = np.array(stat)
         axCurStat = fig.add_axes((0.3 + axPos * 0.2, 0.1 + HIST_HEIGHT + PAD,
                                   0.2 - PAD, 0.8 - HIST_HEIGHT))
-        statSort = stat[sortOrder]
+        statSort = statAr[sortOrder]
         colorFix = parseSpec(bprcolors.defaultProfile)
         axCurStat.plot(statSort, yvals, ".", color=colorFix, alpha=0.5)
         statFilt = np.sort(statSort)
@@ -753,7 +753,7 @@ def plotModiscoPattern(pattern: motifUtils.Pattern,  # pylint: disable=too-many-
         axCurStat.set_title(name, fontdict={"fontsize": FONT_SIZE_LABELS,
                                             "fontfamily": FONT_FAMILY})
         axCurStat.set_xticks([])
-        axCurStat.set_xlim(min(stat), max(stat))
+        axCurStat.set_xlim(min(statAr), max(statAr))
         tickPoses = np.linspace(0, len(pattern.seqlets), 11, endpoint=True)
         tickLabels = np.arange(0, 110, 10)[::-1]
         axCurStat.tick_params(axis="y", labelleft=False, labelright=rightTicks,
@@ -766,11 +766,11 @@ def plotModiscoPattern(pattern: motifUtils.Pattern,  # pylint: disable=too-many-
             axCurStat.set_ylabel("Percentile", fontsize=FONT_SIZE_LABELS,
                                  fontfamily=FONT_FAMILY)
         axCurHist = fig.add_axes((0.3 + axPos * 0.2, 0.1, 0.2 - PAD, HIST_HEIGHT))
-        hist = np.histogram(stat, bins=50)
+        hist = np.histogram(statAr, bins=50)
         binMiddles = hist[1][:-1] + (hist[1][1] - hist[1][0]) / 2
         axCurHist.plot(binMiddles, hist[0])
         axCurHist.set_yticks([])
-        axCurHist.set_xlim(min(stat), max(stat))
+        axCurHist.set_xlim(min(statAr), max(statAr))
         xticks = axCurHist.get_xticks()
         xticks = xticks[1:-1]
         axCurHist.set_xticks(xticks, [str(x) for x in xticks], fontsize=FONT_SIZE_TICKS,

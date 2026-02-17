@@ -477,7 +477,12 @@ disable=consider-using-max-builtin,
 # either give multiple identifier separated by comma (,) or put this option
 # multiple time (only on the command line, not in the configuration file where
 # it should appear only once). See also the "--disable" option for examples.
-enable=
+enable=raw-checker-failed,
+       bad-inline-option,
+       file-ignored,
+       useless-suppression,
+       deprecated-pragma,
+       use-symbolic-message-instead
 
 
 [METHOD_ARGS]

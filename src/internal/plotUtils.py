@@ -1270,7 +1270,7 @@ def addHorizontalProfilePlot(values: PRED_AR_T, colors: list[DNA_COLOR_SPEC_T], 
         if min(values) < 0:
             # Only draw the zero line if there are negative values.
             axSeq.plot([0, values.shape[0]], [0, 0], "k--", lw=0.5)
-        ymin = min(0, min(values))  # pylint: disable=W3301
+        ymin = min(0, min(values))  # pylint: disable=nested-min-max
         axSeq.set_ylim(ymin, max(values))
     if labelXAxis:
         axSeq.xaxis.set_tick_params(labelbottom=True, which="major", width=0.4)

@@ -81,7 +81,7 @@ if SPHINX_BUILD:
             """
             return -1
 
-        def get_config(self) -> dict:  # pylint: disable=invalid-name
+        def get_config(self) -> dict:
             """Used to make this class deserializable.
 
             :return: A configuration dictionary. There is no custom data in it.
@@ -126,7 +126,7 @@ else:
             logsumexp = tf.math.log(sumexp)
             return tf.cast(logsumexp, inp1.dtype)
 
-        def get_config(self) -> dict:  # pylint: disable=invalid-name
+        def get_config(self) -> dict:
             """Used to make this serializable.
 
             :return: A configuration dictionary. There is no custom data in it.

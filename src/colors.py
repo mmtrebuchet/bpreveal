@@ -127,7 +127,7 @@ defaultProfile: COLOR_SPEC_T = {"tol": 0}
 """
 
 
-_oldPisaCmap = mpl.colormaps["RdBu_r"].resampled(256)  # pylint: disable=unsubscriptable-object
+_oldPisaCmap = mpl.colormaps["RdBu_r"].resampled(256)
 _newPisaColors = _oldPisaCmap(np.linspace(0, 1, 256))
 _pink = np.array([248 / 256, 24 / 256, 148 / 256, 1])
 _green = np.array([24 / 256, 248 / 256, 148 / 256, 1])
@@ -261,7 +261,7 @@ def loadFonts(serif: bool = True) -> None:
         fontdirSans = str(cwd / "doc" / "fonts" / "Fira_Sans/") + "/"
         fontFiles = matplotlib.font_manager.findSystemFonts(
             fontpaths=[fontdirLibertinus, fontdirSans])
-        for ff in fontFiles:  # pylint: disable=not-an-iterable
+        for ff in fontFiles:
             try:
                 matplotlib.font_manager.fontManager.addfont(ff)
             except:  # pylint: disable=bare-except  # noqa

@@ -1,7 +1,7 @@
 """Handy functions for dealing with slurm."""
 import os
 from stat import S_IREAD, S_IWRITE, S_IEXEC, S_IRGRP, S_IROTH
-
+from bpreveal import logUtils
 DEFAULT_MODULES = ("bedtools", "meme", "bedops", "ucsc", "bowtie2", "samtools",
                    "sratoolkit")
 
@@ -238,7 +238,7 @@ def jobsGpu(config: dict, tasks: list[str], jobName: str, ntasks: int, mem: int,
     if config["gpuType"] == "any":
         gpuStr = ""
     else:
-        gpuStr = f":{config['gpuType']}"
+        gpuStr = f":{config["gpuType"]}"
     cmd = SLURM_HEADER_GPU.format(jobName=jobName, ntasks=ntasks, mem=mem,
                                   time=time, arrayHeader=arrayPart, sourcerc=config["sourceShell"],
                                   workdir=config["workDir"], condastring=config["condaString"],
@@ -275,8 +275,14 @@ def _buildJobTree(jobspecs: list[list[str | list[str]]]) -> tuple[list[str], dic
                 jobOrder.append(js)
             else:
                 newRemaining.append(js)
-        assert len(newRemaining) < len(jobsRemaining), "Failed to satisfy jobs: " \
-            + str(jobsRemaining) + " with dependencies: " + str(depsSatisfied)
+        if len(newRemaining) == len(jobsRemaining):
+            logUtils.error("Failed to satisfy jobs! Remaining jobs:")
+            for j in jobsRemaining:
+                logUtils.error(str(j))
+            logUtils.error("Satisfied dependencies:")
+            for j in depsSatisfied:
+                logUtils.error(str(j))
+            assert False
         jobsRemaining = newRemaining
 
     jobToDepNumber = {}
