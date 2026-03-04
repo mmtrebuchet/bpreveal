@@ -64,6 +64,8 @@ When BPReveal 5.2.3 was released, the following breaking change occurred:
    and history JSON will be pre-multiplied by this weight. Previously, the reported
    loss was not scaled by the appropriate weight in the logs. (The behavior was,
    and remains, correct in the actual training, just the logs are affected).
+2. Two breaking changes were made in Numpy, and this means that if you build a new
+   environment with an earlier version of BPReveal, it will not work. Blame numpy.
 
 BPReveal 5.2.1
 ^^^^^^^^^^^^^^

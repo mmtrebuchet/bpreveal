@@ -1082,7 +1082,7 @@ class BatchPredictor:
             # I'm converting the logcounts to a float, rather than
             # a scalar value inside a numpy array.
             for j in range(numHeads):
-                curHeads.append(float(preds[j + numHeads][i]))
+                curHeads.append(float(preds[j + numHeads][i][0]))
             self._outQueue.appendleft(
                 {"preds": curHeads, "label": labels[i], "numTiles":
                  counts[i], "tileStart": tileStarts[i]})

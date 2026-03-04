@@ -10,13 +10,17 @@ BPReveal 5.x
 BPReveal 5.2.x
 ^^^^^^^^^^^^^^
 
-BPReveal 5.2.3, DATEDATEDATE
-''''''''''''''''''''''''''''
+BPReveal 5.2.3, 2026-03-04
+''''''''''''''''''''''''''
 
 BUG FIXES:
     * Fixed a bug in the adaptive loss callback that prevented you from using
       a ``counts-loss-weight`` of zero, even if the adaptive algorithm was turned
       off. (Thanks to Minal for reporting the bug)
+    * Changed fromstring to frombuffer in the implementation of oneHotEncode.
+      The old version had been deprecated and was removed in recent numpy.
+    * Fixed an issue where numpy doesn't allow you to convert a high-dimensional
+      array with one element to a float. (i.e., float([[[x]]]) is not okay anymore.)
 
 
 BPReveal 5.2.2, 2025-09-29
