@@ -1007,6 +1007,9 @@ class BatchPredictor:
             self._inWaiting += 1
 
         if self._inWaiting >= self._batchSize * 16:
+            # Note that the batchSize * 16 is half the limit of the semaphore
+            # for the threaded predictor. Don't change the 16 here unless
+            # you change the 32 there, or you'll hit deadlocks!
             # We have a ton of sequences to run, so go ahead
             # and run a batch real quick.
             self.runBatch()
@@ -1336,6 +1339,9 @@ class ThreadedBatchPredictor:
         If you submit sequences without starting the batcher,
         this method will be called automatically (with a warning).
         """
+        # The semaphore will block when the batchers have a lot of work to do. The size of
+        # the semaphore is twice the total backlog capacity of the batchers.
+        self._sem = multiprocessing.Semaphore(self._batchSize * self._numThreads * 32)
         if not self.running:
             logUtils.debug("Starting threaded batcher.")
             assert self._batchers is None, "Attempting to start a new batcher when an "\
@@ -1352,7 +1358,7 @@ class ThreadedBatchPredictor:
                 nextBatcher = multiprocessing.Process(
                     target=_batcherThread,
                     args=(self._modelFname, self._batchSize, nextInQueue,
-                          nextOutQueue, self._produceProfiles, self._quiet),
+                          nextOutQueue, self._produceProfiles, self._quiet, self._sem),
                     daemon=True)
                 nextBatcher.start()
                 self._batchers.append(nextBatcher)
@@ -1420,6 +1426,7 @@ class ThreadedBatchPredictor:
             self.start()
         q = self._inQueues[self._inQueueIdx]
         query = (sequence, label)
+        self._sem.acquire(block=True, timeout=6)
         q.put(query)
         self._outQueueOrder.appendleft(self._inQueueIdx)
         # Assign work in a round-robin fashion.
@@ -1506,7 +1513,8 @@ class ThreadedBatchPredictor:
 
 
 def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
-                   outQueue: CrashQueue, produceProfiles: bool, quiet: bool) -> None:
+                   outQueue: CrashQueue, produceProfiles: bool, quiet: bool,
+                   sem: multiprocessing.synchronize.Semaphore) -> None:
     """Run batches from the ``ThreadedBatchPredictor`` in this separate thread.
 
     If produceProfiles is True, then this will emit results from getOutputProfile().
@@ -1546,6 +1554,7 @@ def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
                 batcher.runBatch(maxSamples=batchSize)
                 while not outQueue.full() and batcher.outputReady():
                     outQueue.put(getOutput())
+                    sem.release()
                     predsInFlight -= 1
             continue
         numWaits = 0
@@ -1560,10 +1569,18 @@ def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
                 # and send it.
                 while not outQueue.full() and batcher.outputReady():
                     outQueue.put(getOutput())
+                    sem.release()
+                    predsInFlight -= 1
+                if sem.get_value() == 0 and predsInFlight > batchSize:
+                    # We are in a deadlock condition. Hurry up and post some output!
+                    logUtils.debug(f"Found a locked semaphore, {predsInFlight=}.")
+                    outQueue.put(getOutput())
+                    sem.release()
                     predsInFlight -= 1
             case "finishBatch":
                 while predsInFlight:
                     outQueue.put(getOutput())
+                    sem.release()
                     predsInFlight -= 1
             case "shutdown":
                 # End the thread.
