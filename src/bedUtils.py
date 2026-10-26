@@ -225,7 +225,6 @@ def resize(interval: pybedtools.Interval, mode: str, width: int,
             start = center - width // 2
             end = start + width
         case "start":
-            start = start - width // 2
             end = start + width
         case _:
             raise ValueError(f"Unsupported resize mode: {mode}")
