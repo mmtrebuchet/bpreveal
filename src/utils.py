@@ -1341,8 +1341,8 @@ class ThreadedBatchPredictor:
         """
         # The semaphore will block when the batchers have a lot of work to do. The size of
         # the semaphore is twice the total backlog capacity of the batchers.
-        self._sem = multiprocessing.Semaphore(self._batchSize * self._numThreads * 32)
         if not self.running:
+            self._sem = multiprocessing.Semaphore(self._batchSize * self._numThreads * 32)
             logUtils.debug("Starting threaded batcher.")
             assert self._batchers is None, "Attempting to start a new batcher when an "\
                 "old one is still alive." + str(self._batchers)
