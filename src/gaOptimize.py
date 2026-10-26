@@ -25,10 +25,11 @@ CORRUPTOR_T: TypeAlias = tuple[int, CORRUPTOR_LETTER_T]
 The change is represented by a single letter. The letters ``ACGT`` indicate a
 SNP at that locus, the letter ``d`` indicates that that base should be deleted,
 and the letters ``ǍČǦŤ`` indicate that the corresponding base should be
-inserted immediately after the locus. The letter ``r`` indicates a SNP to a
-random base, and ``ř`` indicates that a random base should be inserted. See the
-documentation for :py:class:`Organism<bpreveal.gaOptimize.Organism>` for how to
-use random bases. Random bases should usually NOT be used with the GA.
+inserted immediately before the locus (or after, if that base was previously
+modified by a SNP). The letter ``r`` indicates a SNP to a random base, and
+``ř`` indicates that a random base should be inserted. See the documentation
+for :py:class:`Organism<bpreveal.gaOptimize.Organism>` for how to use random
+bases. Random bases should usually NOT be used with the GA.
 
 
 Examples::
@@ -574,7 +575,8 @@ class Population:
     refer to a SNP of the base at the given position to the new letter,
     a lowercase 'd' means that the base there should be deleted, and a
     letter with a caron, like Ǎ, Č, Ǧ, or Ť, means that the given letter
-    should be inserted AFTER the base number.
+    should be inserted AFTER the base number if a SNP was applied to that base,
+    but BEFORE that base if it's not mutated.
 
     checkCorruptors should take a list of :py:data:`~CORRUPTOR_T`. These are
     tuples, and the first element of each tuple is a number, representing the
@@ -791,7 +793,8 @@ def getCandidateCorruptorList(sequence: str, regions: list[tuple[int, int]] | No
     ``[(0, "ACGdǍČǦŤ"), (1, "AGTdǍČǦŤ"), (2, "CGTdǍČǦŤ"), ...]``
     where each number is a position in the sequence and the letters are the things
     that can be done at that location. A regular letter means a SNP, a d means deletion
-    and the accented letters mean an insertion *after* the position.
+    and the accented letters mean an insertion BEFORE the position if no SNP is applied
+    to that position, and AFTER otherwise.
 
     regions, if provided, must be a list of tuples.
     Each tuple contains two numbers, giving a start and stop location
