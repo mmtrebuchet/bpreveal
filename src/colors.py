@@ -223,7 +223,7 @@ def parseSpec(  # pylint: disable=too-many-return-statements
     match colorSpec:
         case(r, g, b):
             return (r, g, b)
-        case(r, b, g, a):
+        case(r, g, b, a):
             return (r, g, b, a)
         case {"rgb": (r, g, b)}:
             return (r, g, b)
