@@ -972,6 +972,7 @@ def validCorruptorList(corruptorList: list[CORRUPTOR_T]) -> bool:
     return True
 
 
+# pylint: disable=too-many-branches
 def plotTraces(posTraces: list[tuple[PRED_AR_T, str, COLOR_SPEC_T]],
                negTraces: list[tuple[PRED_AR_T, str, COLOR_SPEC_T]],
                xvals: npt.NDArray[np.float32],
@@ -1077,4 +1078,5 @@ def plotTraces(posTraces: list[tuple[PRED_AR_T, str, COLOR_SPEC_T]],
         corColor = parseSpec(corruptorColors[corType])
         ax.fill(corXvals, corYvals, matplotlib.colors.to_hex(corColor))
     ax.legend()
+# pylint: enable=too-many-branches
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa

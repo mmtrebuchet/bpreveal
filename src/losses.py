@@ -4,6 +4,7 @@ These are derived from the basepairmodels repository, which is licensed under
 an MIT license. You can find a copy at ``etc/basepairmodels_license.txt``.
 """
 from collections.abc import Callable
+import math
 from bpreveal.internal import disableTensorflowLogging  # pylint: disable=unused-import # noqa
 import tensorflow as tf
 import tensorflow_probability as tfp
@@ -87,5 +88,5 @@ if SPHINX_BUILD:
     values will be poisoned.
     """
 else:
-    dummyMse = weightedMse(tf.constant(float("nan")))
+    dummyMse = weightedMse(tf.constant(math.nan))
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa

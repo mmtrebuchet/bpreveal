@@ -237,7 +237,7 @@ _LEVEL_MAP = {"CRITICAL": _logging.CRITICAL,
 _THREAD_ID_MASK = 2 * _sys.maxsize + 1
 
 # Counter to keep track of number of log entries per token.
-_log_counter_per_token = {}
+_log_counter_per_token = {}  # pylint: disable=invalid-name
 
 
 def logFirstN(level: int, msg: str, n: int, *args: list) -> None:

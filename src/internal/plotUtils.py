@@ -234,7 +234,7 @@ def massageTickLabels(labelList: list[str]) -> list[str]:
     return labelsThousands
 
 
-def buildConfig(oldConfig: dict) -> dict:
+def buildConfig(oldConfig: dict) -> dict:  # pylint: disable=too-many-branches
     """Read in a config and add any missing data.
 
     :param oldConfig: The original configuration dictionary. All entries from this

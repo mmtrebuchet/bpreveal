@@ -111,7 +111,8 @@ class Closure:
         return evalAstRaw(self.body, innerEnv)
 
 
-def _evalCompare(left: ast.expr, ops: list[ast.cmpop],  # pylint: disable=too-many-return-statements
+# pylint: disable=too-many-return-statements, too-many-branches
+def _evalCompare(left: ast.expr, ops: list[ast.cmpop],
                  comparators: list[ast.expr], env: ENV_T) -> EVAL_RET_T:
     prev = evalAstRaw(left, env)
     for op, rhs in zip(ops, comparators):
@@ -153,6 +154,7 @@ def _evalCompare(left: ast.expr, ops: list[ast.cmpop],  # pylint: disable=too-ma
         # Go to next comparison.
         prev = rv
     return True
+# pylint: enable=too-many-return-statements, too-many-branches
 
 
 def _evalBinary(left: ast.expr, op: ast.operator,  # pylint: disable=too-many-return-statements
@@ -311,7 +313,7 @@ def _readConstant(value: EVAL_RET_T, env: ENV_T) -> EVAL_RET_T:
     return value
 
 
-def evalAstRaw(t: ast.AST,  # pylint: disable=too-many-return-statements
+def evalAstRaw(t: ast.AST,  # pylint: disable=too-many-return-statements, too-many-branches
                env: dict[str, Any]) -> EVAL_RET_T:
     """Evaluates the (ast.parse()d) filter string t using variables in the environment env.
 
@@ -504,7 +506,7 @@ def _testAst() -> None:
                 raise OverflowError(
                     f"Expected exception {exType} but it was not raised and got {r}.")
         except BaseException as ex:  # pylint: disable=broad-exception-caught
-            if exType is type(ex):
+            if exType is type(ex):  # pylint: disable=unidiomatic-typecheck
                 print("        Successfully raised exception.")  # noqa: T201
             else:
                 raise

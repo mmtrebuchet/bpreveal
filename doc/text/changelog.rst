@@ -10,8 +10,8 @@ BPReveal 5.x
 BPReveal 5.3.x
 ^^^^^^^^^^^^^^
 
-BPReveal 5.3.0, DATEDATEDATE
-''''''''''''''''''''''''''''
+BPReveal 5.3.0, 2026-10-29
+''''''''''''''''''''''''''
 
 BREAKING CHANGES:
     * The format of the ``descriptions`` dataset in the h5 files from interpretFlat

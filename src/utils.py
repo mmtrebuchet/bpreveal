@@ -129,6 +129,7 @@ def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
         a string with that name in the ``descriptions`` dataset. (New in 5.3.0)
         If ``None`` (the default) then don't do any filtering and return all
         the data in the h5.
+    :raise KeyError: If you provide a description but the file doesn't contain any matches.
     :return: An array of shape (num-samples, num-samples) containing the sheared PISA data.
 
     This is probably best demonstrated with an image or two. Here's how PISA data are
@@ -201,7 +202,8 @@ def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
         pisaShap = np.array(fp["shap"])
         if description is not None:
             descriptionIndex = None
-            for i, desc in enumerate(fp["descriptions"].asstr()[:]):
+            descs = fp["descriptions"].asstr()  # pylint: disable=no-member
+            for i, desc in enumerate(list(descs)):
                 if desc == description:
                     descriptionIndex = i
             descriptionIndexes = np.array(fp["description_index"])
@@ -1529,6 +1531,7 @@ class ThreadedBatchPredictor:
         return ret
 
 
+# pylint: disable=too-many-branches
 def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
                    outQueue: CrashQueue, produceProfiles: bool, quiet: bool,
                    sem: multiprocessing.synchronize.Semaphore) -> None:
@@ -1603,4 +1606,5 @@ def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
                 # End the thread.
                 logUtils.debug("Shutdown signal received.")
                 return
+# pylint: enable=too-many-branches
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa

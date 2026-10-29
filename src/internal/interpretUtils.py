@@ -504,9 +504,9 @@ class FlatH5Saver(Saver):
                                      dtype=ONEHOT_T, chunks=self.chunkShape,
                                      compression="gzip")
         self._outFile.create_dataset("description_index",
-                                    (self.numSamples,),
-                                    dtype="u4", chunks=(self.chunkShape[0],),
-                                    compression="gzip")
+                                     (self.numSamples,),
+                                     dtype="u4", chunks=(self.chunkShape[0],),
+                                     compression="gzip")
 
         self.descriptionToIdx = {}
         if self.genomeFname is not None:
@@ -640,7 +640,6 @@ class FlatH5Saver(Saver):
             del self._chunksToWrite[chunkIdx]
 
 
-
 class PisaH5Saver(Saver):
     """Saves the shap scores to the output file.
 
@@ -694,9 +693,9 @@ class PisaH5Saver(Saver):
         if self.genomeFname is not None:
             self._loadGenome()
         self._outFile.create_dataset("description_index",
-                                    (self.numSamples,),
-                                    dtype="u4", chunks=(self.chunkShape[0],),
-                                    compression="gzip")
+                                     (self.numSamples,),
+                                     dtype="u4", chunks=(self.chunkShape[0],),
+                                     compression="gzip")
         self.descriptionToIdx = {}
         logUtils.debug("Saver initialized, hdf5 file created.")
 
