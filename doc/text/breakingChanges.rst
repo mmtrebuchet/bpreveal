@@ -55,6 +55,19 @@ When BPReveal 6.0.0 is released, the following breaking changes will occur:
 BPReveal 5.x
 ------------
 
+BPReveal 5.3.0
+^^^^^^^^^^^^^^
+
+1. When using :py:mod:`interpretPisa<bpreveal.interpretPisa>`
+   or :py:mod:`interpretFlat<bpreveal.interpretFlat>` with a fasta
+   file, the descriptions dataset will have duplicates removed and their order
+   is no longer guaranteed to match the order of regions in the h5. Before, you
+   could get the description for output position ``i`` with
+   ``descriptions[i]``. This will now need to be
+   ``descriptions[description_index[i]]``.
+2. The format of Query and Result in :py:mod:`interpretUtils<bpreveal.internal.interpretUtils>`
+   were changed. Unless you were writing your own interpretation pipeline, this should not affect you.
+
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^
 

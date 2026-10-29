@@ -66,7 +66,7 @@ num-threads
 
 correct-receptive-field
     (Optional) If set to ``true``, then the output array will have the correct width,
-    which is input-length - output-length + 1. By default, use the (incorrect) value
+    which is input-length - output-length + 1. If ``False``, use the (incorrect) value
     of input-length - output-length, for compatibility with old scripts. In version
     5.0.0, the default switched from ``False`` to ``True``.
 
@@ -99,6 +99,44 @@ shap
     These values are contribution scores to the difference-from-reference
     of the logit at this base.
 
+description_index
+    (New in 5.3.0) Which description string (for a fasta) or entry name
+    (for a bed) does this output correspond to? For example, if your bed file
+    has one entry that's named ``alice`` that's 123 bases long and another entry
+    named ``bob`` that's 456 bases long, then the first 123 outputs will have
+    ``description_index == 0`` and the remaining 456 will have
+    ``description_index == 1`` (or the other way around, see note below).
+    For a fasta input, the logic is similar. If you
+    have 123 entries that start with ``>alice`` and then 456 entries that start
+    with ``>bob``, then you'd get the same structure as the above bed example.
+    This integer dataset will have shape ``(num samples,)``.
+
+    .. note::
+        The integers used here may not be sequential. All of the ``alice``
+        entries could have ``description_index == 1`` and ``bob`` could
+        get ``0``. This is an artifact of the parallelization strategy.
+        They will still retrieve the correct name from ``descriptions``.
+
+descriptions
+    (bed file support added in 5.3.0, fasta description duplicates removed in 5.3.0)
+    If you included names in your bed file, then the strings are
+    stored here. This will have shape ``(num unique names,)``, that is, one
+    string per UNIQUE name in your bed file. If your bed file did not include a name
+    column, an empty string will be used.
+    If you provided a fasta input, however, it just stores the comment (``>``)
+    lines, without the leading ``>``. It will also have shape ``(num unique names,)``
+    to avoid storing many, many repeats of the same name string.
+    As of 5.3.0, you should start saying ``descriptions[description_index[i]]``
+    instead of ``descriptions[i]`` due to the removal of duplicates.
+
+    .. note::
+        The descriptions may not be listed in the same order they appear
+        in your input file; this is normal. The ``description_index`` dataset
+        will still point to the correct description. This means that even if every
+        name in your fasta was unique, h5 files generated after 5.3.0 will not
+        have the descriptions in order.
+
+
 metadata
     A group containing the configuration used to perform the calculation.
 
@@ -120,13 +158,6 @@ coords_chrom
     integers. The width of the integer data type may vary from run to run, and
     is calculated based on the number of chromosomes in the genome file.
 
-If, however, you gave a fasta file of input sequences, it will instead have the
-following dataset:
-
-descriptions
-    A string taken from the fasta file. These are the comment (``>``) lines,
-    and are stored without the leading ``>``. This will have shape
-    ``(numSamples,)``
 
 HISTORY
 -------
@@ -135,6 +166,7 @@ Before BPReveal 4.0.0, this was two programs: ``interpretPisaBed`` and
 merged into interpretPisa. The old names are still present in the bin/
 directory, where they symlink to the same python file in src.
 In BPReveal 5.0.0, support for calling the input fasta ``sequence-fasta`` was made an error.
+In BPReveal 5.3.0, the descriptions field in the output was collapsed for fasta inputs.
 In BPReveal 6.0.0, the old symlinks will be removed and all reference to sequence-fasta
 be removed.
 

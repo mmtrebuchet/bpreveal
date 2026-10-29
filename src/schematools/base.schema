@@ -28,6 +28,7 @@
             "type": "object",
             "properties": {
                 "h5-name" : {"type": "string"},
+                "description": {"type": "string"},
                 "values": {"oneOf": [
                     {
                         "type": "ndarray"

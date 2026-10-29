@@ -29,16 +29,25 @@ from bpreveal.internal.crashQueue import CrashQueue
 class Query:
     """A Query is what is passed to the batcher.
 
-    It has three things.
+    It has the sequence to explain and some metadata that will be recorded in the output.
 
     :param sequence: The ``(input-length, NUM_BASES)`` one-hot encoded sequence of the current base.
-    :param passData: As with Result objects, is either a tuple of ``(chromName, position)``
-        (for when you have a bed file) or a string with a fasta description line
-        (for when you're starting with a fasta). If you're using the
-        :py:class:`~ListGenerator`, then it can be anything.
+    :param passData: An arbitrary object that will be passed with the result.
+        If you're using the :py:class:`~ListGenerator`, then it can be anything.
+        The bed and fasta generators just use None.
     :param index: Indicates which output slot this data should be put in.
         Since there's no guarantee that the results will arrive in order, we have to
         track which query was which.
+    :param description: The name of the current query. This could be the description line
+        (``>`` line) from a fasta file, or the name column from a bed file.
+    :param chromName: The chromosome that this sequence is drawn from. May be ``None``,
+        for example when drawing from a fasta file.
+    :param start: The start coordinate of the interpreted region. if known. For PISA, this is
+        the coordinate of the OUTPUT that is being explained, for flat interpretation it
+        is the leftmost INPUT base.
+    :param end: (Only for flat interpretation) The rightmost INPUT coordinate (exclusive, like
+        a bed file) that is being explained. Since PISA only interprets one base, this is
+        left as ``None`` by the PISA generators.
 
     Lifetime:
 
@@ -50,19 +59,32 @@ class Query:
     """
 
     sequence: ONEHOT_AR_T
+    description: str
+    chromName: str | None
+    start: int | None
+    end: int | None
     passData: Any
     index: int
 
-    def __init__(self, oneHotSequence: ONEHOT_AR_T, passData: Any, index: int):
+    def __init__(self, oneHotSequence: ONEHOT_AR_T, passData: Any, index: int,
+                 description: str, chromName: str | None = None,
+                 start: int | None = None,
+                 end: int | None = None):
         """Just store the given data."""
         self.sequence = oneHotSequence
         self.passData = passData
         self.index = index
+        self.description = description
+        self.start = start
+        self.end = end
+        self.chromName = chromName
 
     def __str__(self):
         """Make a string with information about this Query."""
-        fmtStr = "seqSize {0:s} passData {1:s} index {2:d}"
-        return fmtStr.format(str(self.sequence.shape), str(self.passData), self.index)
+        fmtStr = "seqSize {0:s} passData {1:s} index {2:d} description "\
+                 "{3:s} {4:s} {5:s} - {6:s}"
+        return fmtStr.format(str(self.sequence.shape), str(self.passData), self.index,
+                             self.description, str(self.chromName), str(self.start), str(self.end))
 
 
 class Result:
@@ -81,37 +103,30 @@ class Result:
     :param shufflePredictions: A ``(numShuffles,)`` numpy array of the values of the metric
         on each of the shuffled sequences.
 
-    :param sequence: is a ``(input-length, NUM_BASES)`` numpy array of the
-        one-hot encoded input sequence.
+    :param query: The query that result is responding to. The metadata from the
+        query is included in the result object. The following attributes will be
+        imported from the query: ``sequence``, ``passData``, ``index``, ``description``,
+        ``start``, ``end``, and ``chromName``.
 
     :param shap: is a ``(input-length, NUM_BASES)`` numpy array of shap scores.
 
-    :param passData: is data that is not touched by the batcher, but added by
-        the generator and necessary for creating the output file.
-        If the generator is reading from a bed file, then it is a tuple of (chromName, position)
-        and that data should be used to populate the coords_chrom and coords_base fields.
-        If the generator was using a fasta file, it is the title line from the original fasta,
-        with its leading ``>`` removed.
-
-    :param index: Indicates which address the data should be stored at in the output hdf5.
-        Since there's no order guarantee when you're receiving data, we have to keep track
-        of the order in the original input. It is up to the Saver to re-organize the Results
-        that it gets if the Saver wants to make an order guarantee.
     """
 
     def __init__(self, inputPrediction: PRED_AR_T,
                  shufflePredictions: PRED_AR_T,
-                 sequence: ONEHOT_AR_T,
-                 shap: IMPORTANCE_AR_T,
-                 passData: Any,
-                 index: int):
+                 query: Query,
+                 shap: IMPORTANCE_AR_T):
         """Just store all the provided data."""
         self.inputPrediction = inputPrediction
         self.shufflePredictions = shufflePredictions
-        self.sequence = sequence
+        self.sequence = query.sequence
         self.shap = shap
-        self.passData = passData
-        self.index = index
+        self.passData = query.passData
+        self.index = query.index
+        self.description = query.description
+        self.start = query.start
+        self.end = query.end
+        self.chromName = query.chromName
 
 
 class Generator:
@@ -432,13 +447,15 @@ class FlatH5Saver(Saver):
 
     :param outputFname: is the name of the hdf5-format file that the shap scores will
         be deposited in.
-    :param numSamples: is the number of regions (i.e., bases) that PISA will be run on.
+    :param numSamples: is the number of regions (i.e., bases) that shap will be run on.
         This is needed because we store reference predictions.
     :param inputLength: The input length of the model.
     :param genome: (Optional) Gives the name of a fasta-format file that contains
         the genome of the organism. If provided, then chromosome name and size information
-        will be included in the output, and, additionally, two other datasets will be
-        created: coords_chrom, and coords_base.
+        will be included in the output, and, additionally, three other datasets will be
+        created: coords_chrom, coords_start, and coords_end. Note that providing ``genome``
+        implies that the :py:class:`Result<bpreveal.internal.interpretUtils.Result>`
+        objects will have coordinate information.
     :param useTqdm: Should a progress bar be displayed?
     """
 
@@ -451,6 +468,7 @@ class FlatH5Saver(Saver):
     _outFile: h5py.File
     _chunksToWrite: dict[int, dict]
     pbar: tqdm.tqdm | None = None
+    descriptionToIdx: dict
 
     def __init__(self, outputFname: str, numSamples: int, inputLength: int,
                  genome: str | None = None, useTqdm: bool = False,
@@ -485,11 +503,16 @@ class FlatH5Saver(Saver):
                                      (self.numSamples, self.inputLength, NUM_BASES),
                                      dtype=ONEHOT_T, chunks=self.chunkShape,
                                      compression="gzip")
+        self._outFile.create_dataset("description_index",
+                                    (self.numSamples,),
+                                    dtype="u4", chunks=(self.chunkShape[0],),
+                                    compression="gzip")
+
+        self.descriptionToIdx = {}
         if self.genomeFname is not None:
+            # Note that this is only for bed mode - fasta files with coordinates
+            # get their information loaded in the main interpretFlat program.
             self._loadGenome()
-        else:
-            self._outFile.create_dataset("descriptions", (self.numSamples,),
-                                         dtype=h5py.string_dtype("utf-8"))
         logUtils.debug("Saver initialized, hdf5 file created.")
 
     def _loadGenome(self) -> None:
@@ -546,6 +569,11 @@ class FlatH5Saver(Saver):
         Called in the child process.
         """
         logUtils.debug("Saver closing.")
+
+        self._outFile.create_dataset("descriptions", (len(self.descriptionToIdx),),
+                                     dtype=h5py.string_dtype("utf-8"))
+        for description, idx in self.descriptionToIdx.items():
+            self._outFile["descriptions"][idx] = description
         if self.pbar is not None:
             self.pbar.close()
         self._outFile.close()
@@ -587,6 +615,20 @@ class FlatH5Saver(Saver):
         curChunk["hyp_scores"][chunkOffset] = result.shap
         curChunk["input_seqs"][chunkOffset] = result.sequence
         curChunk["input_predictions"][chunkOffset] = result.inputPrediction
+
+        # Now deal with the description field.
+        if self.genomeFname is not None:
+            self._outFile["coords_chrom"][index] = self.chromNameToIdx[result.chromName]
+            self._outFile["coords_start"][index] = result.start
+            self._outFile["coords_end"][index] = result.end
+        description = result.description
+        if description in self.descriptionToIdx:
+            idx = self.descriptionToIdx[description]
+        else:
+            idx = len(self.descriptionToIdx)
+            self.descriptionToIdx[description] = idx
+        self._outFile["description_index"][index] = idx
+
         if curChunk["numToAdd"] == 0:
             # We added the last missing entry to this chunk. Write it to the file.
             start = curChunk["writeStart"]
@@ -597,14 +639,6 @@ class FlatH5Saver(Saver):
             # Free the memory held by this chunk.
             del self._chunksToWrite[chunkIdx]
 
-        # Okay, now we either add the description line, or add a genomic coordinate.
-        # These are not chunked, since the data aren't compressed.
-        if self.genomeFname is not None:
-            self._outFile["coords_chrom"][index] = self.chromNameToIdx[result.passData[0]]
-            self._outFile["coords_start"][index] = result.passData[1]
-            self._outFile["coords_end"][index] = result.passData[2]
-        else:
-            self._outFile["descriptions"][index] = result.passData
 
 
 class PisaH5Saver(Saver):
@@ -659,9 +693,11 @@ class PisaH5Saver(Saver):
             self.pbar = tqdm.tqdm(total=self.numSamples, smoothing=0.03)
         if self.genomeFname is not None:
             self._loadGenome()
-        else:
-            self._outFile.create_dataset("descriptions", (self.numSamples,),
-                                         dtype=h5py.string_dtype("utf-8"))
+        self._outFile.create_dataset("description_index",
+                                    (self.numSamples,),
+                                    dtype="u4", chunks=(self.chunkShape[0],),
+                                    compression="gzip")
+        self.descriptionToIdx = {}
         logUtils.debug("Saver initialized, hdf5 file created.")
 
     def _loadGenome(self) -> None:
@@ -716,6 +752,10 @@ class PisaH5Saver(Saver):
         Called from the child process.
         """
         logUtils.debug("Saver closing.")
+        self._outFile.create_dataset("descriptions", (len(self.descriptionToIdx),),
+                                     dtype=h5py.string_dtype("utf-8"))
+        for description, idx in self.descriptionToIdx.items():
+            self._outFile["descriptions"][idx] = description
         if self.pbar is not None:
             self.pbar.close()
         self._outFile.close()
@@ -751,6 +791,19 @@ class PisaH5Saver(Saver):
         curChunk["numToAdd"] -= 1
         curChunk["shap"][chunkOffset] = result.shap[:self.receptiveField]
         curChunk["sequence"][chunkOffset] = result.sequence[:self.receptiveField]
+
+        if self.genomeFname is not None:
+            self._outFile["coords_chrom"][index] = self.chromNameToIdx[result.chromName]
+            self._outFile["coords_base"][index] = result.start
+        description = result.description
+
+        if description in self.descriptionToIdx:
+            idx = self.descriptionToIdx[description]
+        else:
+            idx = len(self.descriptionToIdx)
+            self.descriptionToIdx[description] = idx
+        self._outFile["description_index"][index] = idx
+
         if curChunk["numToAdd"] == 0:
             # We added the last missing entry to this chunk. Write it to the file.
             start = curChunk["writeStart"]
@@ -761,12 +814,6 @@ class PisaH5Saver(Saver):
             del self._chunksToWrite[chunkIdx]
         self._outFile["input_predictions"][index] = result.inputPrediction
         self._outFile["shuffle_predictions"][index, :] = result.shufflePredictions
-        # Okay, now we either add the description line, or add a genomic coordinate.
-        if self.genomeFname is not None:
-            self._outFile["coords_chrom"][index] = self.chromNameToIdx[result.passData[0]]
-            self._outFile["coords_base"][index] = result.passData[1]
-        else:
-            self._outFile["descriptions"][index] = result.passData
 
 
 class ListGenerator(Generator):
@@ -817,7 +864,7 @@ class ListGenerator(Generator):
         idx = self._indexes[self._readHead]
         passData = self._passData[self._readHead]
         self._readHead += 1
-        q = Query(oneHotSequence, passData, idx)
+        q = Query(oneHotSequence, passData, idx, "")
         return q
 
 
@@ -877,7 +924,7 @@ class FastaGenerator(Generator):
                 break
             sequence += nextLine.strip()
         oneHotSequence = utils.oneHotEncode(sequence)
-        q = Query(oneHotSequence, prevSequenceID, self.index)
+        q = Query(oneHotSequence, None, self.index, prevSequenceID)
         self.index += 1
         return q
 
@@ -937,7 +984,8 @@ class FlatBedGenerator(Generator):
         endPos = startPos + self.inputLength
         seq = self.genome.fetch(r.chrom, startPos, endPos)
         oneHot = utils.oneHotEncode(seq)
-        ret = Query(oneHot, (r.chrom, startPos, endPos), self.readHead)
+
+        ret = Query(oneHot, None, self.readHead, r.name, r.chrom, startPos, endPos)
         self.readHead += 1
         return ret
 
@@ -987,7 +1035,7 @@ class PisaBedGenerator(Generator):
         fp = pybedtools.BedTool(self.bedFname)
         for line in fp:
             for pos in range(line.start, line.end):
-                self.shapTargets.append((line.chrom, pos))
+                self.shapTargets.append((line.chrom, pos, line.name))
 
     def __iter__(self):
         """An iterable that gives a Query for every *base* that the bed file contains."""
@@ -998,7 +1046,7 @@ class PisaBedGenerator(Generator):
         """Get the next sequence and make a Query with it."""
         if self.readHead >= len(self.shapTargets):
             raise StopIteration()
-        curChrom, curStart = self.shapTargets[self.readHead]
+        curChrom, curStart, curName = self.shapTargets[self.readHead]
         padding = (self.inputLength - self.outputLength) // 2
         startPos = curStart - padding
         stopPos = startPos + self.inputLength
@@ -1006,7 +1054,7 @@ class PisaBedGenerator(Generator):
         assert len(seq) == self.inputLength, \
             f"Sequence at {curChrom}, {curStart} has wrong length: {len(seq)}"
         oneHot = utils.oneHotEncode(seq)
-        ret = Query(oneHot, (curChrom, curStart), self.readHead)
+        ret = Query(oneHot, None, self.readHead, curName, curChrom, curStart)
         self.readHead += 1
         return ret
 
@@ -1156,12 +1204,11 @@ class _IsmBatcher:
         shapScores, inputPreds = self.profileExplainer.shap_values([oneHotBuf])  # type: ignore
         # And now we need to run over that batch again to write the output.
         for i, q in enumerate(self.curBatch):
-            querySequence = oneHotBuf[i, :, :]
             queryPred = inputPreds[i]
             queryShufPreds = [0]  # This is meaningless for the ism backend.
             queryShapScores = shapScores[i, :, :]  # type: ignore
-            ret = Result(queryPred, queryShufPreds, querySequence,  # type: ignore
-                         queryShapScores, q.passData, q.index)
+            ret = Result(queryPred, queryShufPreds, q,  # type: ignore
+                         queryShapScores)
             self.outQueue.put(ret)
 
 
@@ -1291,13 +1338,12 @@ class _ShapBatcher:
         # And now we need to run over that batch again to write the output.
         shuffleReadHead = numQueries
         for i, q in enumerate(self.curBatch):
-            querySequence = oneHotBuf[i, :, :]
             queryPred = inputPred[i]
             queryShufPreds = inputPred[shuffleReadHead:shuffleReadHead + self.numShuffles]
             shuffleReadHead += self.numShuffles
             queryShapScores = shapScores[i, :, :]  # type: ignore
-            ret = Result(queryPred, queryShufPreds, querySequence,  # type: ignore
-                         queryShapScores, q.passData, q.index)
+            ret = Result(queryPred, queryShufPreds, q,  # type: ignore
+                         queryShapScores)
             self.outQueue.put(ret)
 
 

@@ -86,15 +86,18 @@ def doShift(pisaFnames: list[str], shifts: list[int], outFname: str) -> None:
     with h5py.File(outFname, "w") as outFp:
         # Load up the data that doesn't change.
         for fieldName in ("chrom_names", "chrom_sizes", "coords_chrom",
-                        "coords_base", "descriptions",
+                        "coords_base", "descriptions", "description_index",
                         "head_id", "task_id", "sequence"):
             if fieldName in pisaFps[0]:
                 fieldDset = pisaFps[0][fieldName]
                 fieldAr = np.array(fieldDset)
                 for fp in pisaFps[1:]:
-                    otherDats = np.array(fp[fieldName])
-                    assert np.array_equal(fieldAr, otherDats), \
-                        f"Found different data in {fieldName}. Aborting."
+                    if fieldName not in ["descriptions", "description_index"]:
+                        # The descriptions and indices could be out of order
+                        # so just assume it's okay and don't bother checking.
+                        otherDats = np.array(fp[fieldName])
+                        assert np.array_equal(fieldAr, otherDats), \
+                            f"Found different data in {fieldName}. Aborting."
                 outFp.create_dataset(fieldName, data=fieldAr,
                                     compression=fieldDset.compression,
                                     chunks=fieldDset.chunks,

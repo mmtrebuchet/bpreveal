@@ -120,10 +120,15 @@ def setMemoryGrowth() -> None:
     constants.setTensorflowLoaded()
 
 
-def loadPisa(fname: str) -> IMPORTANCE_AR_T:
+def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
     """Load up a PISA file, shear it, and crop it to a standard array.
 
     :param fname: The name of the hdf5-format file on disk, containing your PISA data.
+    :param description: Only consider regions in the PISA file that match the given
+        description. That is, ``description_index`` in the PISA H5 must map to
+        a string with that name in the ``descriptions`` dataset. (New in 5.3.0)
+        If ``None`` (the default) then don't do any filtering and return all
+        the data in the h5.
     :return: An array of shape (num-samples, num-samples) containing the sheared PISA data.
 
     This is probably best demonstrated with an image or two. Here's how PISA data are
@@ -194,6 +199,18 @@ def loadPisa(fname: str) -> IMPORTANCE_AR_T:
     logUtils.debug(f"Loading PISA data from {fname}")
     with h5py.File(fname, "r") as fp:
         pisaShap = np.array(fp["shap"])
+        if description is not None:
+            descriptionIndex = None
+            for i, desc in enumerate(fp["descriptions"].asstr()[:]):
+                if desc == description:
+                    descriptionIndex = i
+            descriptionIndexes = np.array(fp["description_index"])
+            rowsToUse = descriptionIndexes == descriptionIndex
+            if np.sum(rowsToUse) == 0:
+                raise KeyError(f"The description {description} was not found "
+                               "anywhere in the PISA H5.")
+
+            pisaShap = pisaShap[rowsToUse]
     pisaVals = np.sum(pisaShap, axis=2)
     numRegions = pisaVals.shape[0]
     receptiveField = pisaVals.shape[1]
@@ -204,7 +221,7 @@ def loadPisa(fname: str) -> IMPORTANCE_AR_T:
         shearMat[i, offset:offset + pisaVals.shape[1]] = pisaVals[i]
     shearMat = shearMat[:, receptiveField // 2:-receptiveField // 2]
     logUtils.debug(f"The loaded PISA data have shape {pisaVals.shape} "
-                   "and the sheared matrix has shape {shearMat.shape}.")
+                   f"and the sheared matrix has shape {shearMat.shape}.")
     return shearMat
 
 

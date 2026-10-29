@@ -7,6 +7,38 @@ see :doc:`breakingChanges`.
 BPReveal 5.x
 ------------
 
+BPReveal 5.3.x
+^^^^^^^^^^^^^^
+
+BPReveal 5.3.0, DATEDATEDATE
+''''''''''''''''''''''''''''
+
+BREAKING CHANGES:
+    * The format of the ``descriptions`` dataset in the h5 files from interpretFlat
+      and interpretPisa was changed to be indexed rather than a list of strings to cut
+      down on duplication. If you were referring to the ``descriptions`` dataset
+      then you need to change from ``fp["descriptions"][i]`` to
+      ``fp["descriptions"][fp["description_index"][i]]``.
+
+ENHANCEMENTS:
+    * Added support for storing the names of regions when you run ``interpretFlat``
+      or ``interpretPisa`` from a bed file. This, in turn, lets you use a new
+      ``description`` feature when making PISA plots to extract a single region
+      from an h5 file that was generated from a bed containing many (differently-named)
+      regions.
+
+BUG FIXES:
+    * Fixed documentation to reflect the actual behavior of insertions at the same site as a SNP. This will be changed in BPReveal 6.0.
+    * Fixed the implementation of start-preserving resizing to actually preserve the start position.
+    * Fixed the rgba tuple parseSpec method accidentally flipping the green and blue channels.
+    * Fixed a missing library directory in the tensorflow install process because of course tensorflow broke things again.
+    * Added a throttle to the threaded batcher so that it doesn't get bogged down when given a very large number of sequences to predict.
+
+
+CONTRIBUTORS:
+    * Melanie suggested the ability to use multiple entries in a single bed with ``interpretPisa``.
+    * Charles did the coding.
+
 BPReveal 5.2.x
 ^^^^^^^^^^^^^^
 

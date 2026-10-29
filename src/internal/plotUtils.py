@@ -345,7 +345,12 @@ def buildConfig(oldConfig: dict) -> dict:
     # First, the pisa data.
     if "h5-name" in oldConfig["pisa"]:
         # We need to load from file.
-        newConfig["pisa"]["values"] = utils.loadPisa(oldConfig["pisa"]["h5-name"])
+        if "description" in oldConfig["pisa"]:
+            description = oldConfig["pisa"]["description"]
+        else:
+            description = None
+        newConfig["pisa"]["values"] = utils.loadPisa(oldConfig["pisa"]["h5-name"],
+                                                     description=description)
     else:
         newConfig["pisa"]["values"] = np.array(oldConfig["pisa"]["values"])
 

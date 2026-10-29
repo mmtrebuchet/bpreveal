@@ -28,6 +28,7 @@
     }
 
 <pisa-data-section> ::=
+    « "description": <string>, »
     "h5-name": <string>
   | "values": [<list-of-list-of-number>]
 

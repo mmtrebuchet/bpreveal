@@ -137,7 +137,7 @@ echo "export XLA_FLAGS=\"--xla_gpu_cuda_data_dir=${CONDA_PREFIX}\"" \
 cat >>  ${CONDA_PREFIX}/etc/conda/activate.d/cuda_xla_activate.sh << EOF
 
 
-NVIDIA_DIR=\$(dirname \$(dirname \$(python -c "import nvidia.cudnn; print(nvidia.cudnn.__file__)")))
+NVIDIA_DIR=\$(dirname \$(python -c "import nvidia.cudnn; print(nvidia.cudnn.__path__[0])"))
 
 pathAccum=""
 
