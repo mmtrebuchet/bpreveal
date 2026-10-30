@@ -1,6 +1,6 @@
 """Handy functions for dealing with slurm."""
 import os
-from stat import S_IREAD, S_IWRITE, S_IEXEC, S_IRGRP, S_IROTH
+from stat import S_IEXEC
 from bpreveal import logUtils
 DEFAULT_MODULES = ("bedtools", "meme", "bedops", "ucsc", "bowtie2", "samtools",
                    "sratoolkit")
@@ -193,7 +193,7 @@ def jobsLocal(config: dict, tasks: list[str], jobName: str, ntasks: int | None =
     with open(scriptFname, "w") as fp:
         fp.write(cmd)
     # Chmod the file to rwxr--r--.
-    os.chmod(scriptFname, mode=S_IREAD | S_IWRITE | S_IEXEC | S_IRGRP | S_IROTH)
+    os.chmod(scriptFname, mode=os.stat(scriptFname).st_mode | S_IEXEC)
     return scriptFname
 
 
@@ -351,4 +351,9 @@ def writeDependencyScript(config: dict, jobspecs: list[list[str | list[str]]],
             fp.write(f"echo \"job '{job}' got dependency ${{DEP_{depNumber}}}\"\n")
             if cancelScript is not None:
                 fp.write(f'echo "scancel ${{DEP_{depNumber}}}" >> {cancelScript}\n')
+        if cancelScript is not None:
+            fp.write(f"chmod +x {cancelScript}")
+    # Add execute permissions.
+    os.chmod(outFname, mode=os.stat(outFname).st_mode | S_IEXEC)
+
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa
