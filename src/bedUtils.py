@@ -47,7 +47,7 @@ def makeWhitelistSegments(genome: pysam.FastaFile,
 
     for chromName in wrapTqdm(sorted(genome.references), "INFO"):
         chromSeq = genome.fetch(chromName, 0, genome.get_reference_length(chromName))
-        seqVector = np.fromstring(chromSeq, np.int8)  # type: ignore
+        seqVector = np.frombuffer(chromSeq.encode("utf-8"), np.int8).copy()
         if chromName in blacklistsByChrom:
             for blackInterval in blacklistsByChrom[chromName]:
                 if blackInterval.start >= seqVector.shape[0]:
