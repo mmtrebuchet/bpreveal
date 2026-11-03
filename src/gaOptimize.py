@@ -404,6 +404,8 @@ class Organism:
 
         Does *not* check that the profiles or score are identical!
         """
+        if self._useLegacyLogic != other._useLegacyLogic:
+            return False
         return self.cmp(other) == 0
 
     def __hash__(self) -> int:
@@ -413,7 +415,8 @@ class Organism:
 
         This means that you can use organisms as a key
         in a dictionary, for example.
-        Note that profile and score are not integrated in this hash!
+        Note that profile, corruptor logic mode, and score are not
+        integrated in this hash!
         """
         return str(self.corruptors).__hash__()
 
@@ -427,6 +430,8 @@ class Organism:
 
         Note that this does not compare profile or score!
         """
+        if self._useLegacyLogic != other._useLegacyLogic:
+            raise ValueError("Cannot compare organisms that use different corruptor logic!")
         for i in range(min(len(self.corruptors),
                            len(other.corruptors))):
             mine = self.corruptors[i]
@@ -607,8 +612,7 @@ class Population:
     refer to a SNP of the base at the given position to the new letter,
     a lowercase 'd' means that the base there should be deleted, and a
     letter with a caron, like Ǎ, Č, Ǧ, or Ť, means that the given letter
-    should be inserted AFTER the base number if a SNP was applied to that base,
-    but BEFORE that base if it's not mutated.
+    should be inserted AFTER the base number.
 
     checkCorruptors should take a list of :py:data:`~CORRUPTOR_T`. These are
     tuples, and the first element of each tuple is a number, representing the
@@ -828,8 +832,7 @@ def getCandidateCorruptorList(sequence: str, regions: list[tuple[int, int]] | No
     ``[(0, "ACGdǍČǦŤ"), (1, "AGTdǍČǦŤ"), (2, "CGTdǍČǦŤ"), ...]``
     where each number is a position in the sequence and the letters are the things
     that can be done at that location. A regular letter means a SNP, a d means deletion
-    and the accented letters mean an insertion BEFORE the position if no SNP is applied
-    to that position, and AFTER otherwise.
+    and the accented letters mean an insertion AFTER the position.
 
     regions, if provided, must be a list of tuples.
     Each tuple contains two numbers, giving a start and stop location

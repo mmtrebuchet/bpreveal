@@ -111,7 +111,7 @@ Genome and bed file
 ^^^^^^^^^^^^^^^^^^^
 If you gave a genome fasta and a bed file of regions, the output will have this
 structure (in addition to ``input_seqs``, ``hyp_scores``, ``input_predictions``,
-``description_index``, ``descriptions``, and ``metadata``):
+``descriptions``, and ``metadata``):
 
 chrom_names
     A list of strings giving the name of each chromosome. ``coords_chrom``

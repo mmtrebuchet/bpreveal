@@ -65,10 +65,13 @@ BPReveal 5.3.0
    into a list (or array) instead of indexing it directly.
 2. The format of Query and Result in :py:mod:`interpretUtils<bpreveal.internal.interpretUtils>`
    were changed. Unless you were writing your own interpretation pipeline, this should not affect you.
-3. A bug in the corruptor-application logic in :py:class:`Organism<bpreveal.gaOptimize.Organism>`
-   was fixed. To apply
-   old corruptor lists, set ``useLegacyLogic`` to ``True``. Since old corruptors could change
-   their effects, it is now required to specify which logic type to use.
+3. A bug in the corruptor-application logic in
+   :py:class:`Organism<bpreveal.gaOptimize.Organism>` was fixed. To apply old
+   corruptor lists, set ``useLegacyLogic`` to ``True``. Since old corruptors
+   could change their effects, it is now required to specify which logic type
+   to use.
+4. The ``randomSequence`` argument in :py:class:`Organism<bpreveal.gaOptimize.Organism>` and
+   :py:class:`Population<bpreveal.gaOptimize.Population>` is now keyword-only.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^

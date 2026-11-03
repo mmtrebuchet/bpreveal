@@ -566,10 +566,11 @@ class FlatH5Saver(Saver):
         Called in the child process.
         """
         logUtils.debug("Saver closing.")
-        maxLen = 0
+        maxLen = 1
         for desc in self._descriptions:
-            if len(desc) > maxLen:
-                maxLen = len(desc)
+            dlen = len(desc.encode("utf-8"))
+            if dlen > maxLen:
+                maxLen = dlen
 
         self._outFile.create_dataset("descriptions", shape=(len(self._descriptions),),
                                      dtype=h5py.string_dtype(length=maxLen),
@@ -689,10 +690,6 @@ class PisaH5Saver(Saver):
             self.pbar = tqdm.tqdm(total=self.numSamples, smoothing=0.03)
         if self.genomeFname is not None:
             self._loadGenome()
-        self._outFile.create_dataset("description_index",
-                                     (self.numSamples,),
-                                     dtype="u4", chunks=(self.chunkShape[0],),
-                                     compression="gzip")
         self._descriptions = ["" for _ in range(self.numSamples)]
         logUtils.debug("Saver initialized, hdf5 file created.")
 
@@ -748,10 +745,11 @@ class PisaH5Saver(Saver):
         Called from the child process.
         """
         logUtils.debug("Saver closing.")
-        maxLen = 0
+        maxLen = 1
         for desc in self._descriptions:
-            if len(desc) > maxLen:
-                maxLen = len(desc)
+            dlen = len(desc.encode("utf-8"))
+            if dlen > maxLen:
+                maxLen = dlen
 
         self._outFile.create_dataset("descriptions", shape=(len(self._descriptions),),
                                      dtype=h5py.string_dtype(length=maxLen),

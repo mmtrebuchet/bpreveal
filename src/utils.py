@@ -125,9 +125,8 @@ def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
 
     :param fname: The name of the hdf5-format file on disk, containing your PISA data.
     :param description: Only consider regions in the PISA file that match the given
-        description. That is, ``description_index`` in the PISA H5 must map to
-        a string with that name in the ``descriptions`` dataset. (New in 5.3.0)
-        If ``None`` (the default) then don't do any filtering and return all
+        description. That is, the string in the ``descriptions`` dataset must match exactly.
+        (New in 5.3.0) If ``None`` (the default) then don't do any filtering and return all
         the data in the h5.
     :raise KeyError: If you provide a description but the file doesn't contain any matches.
     :return: An array of shape (num-samples, num-samples) containing the sheared PISA data.
@@ -201,13 +200,8 @@ def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
     with h5py.File(fname, "r") as fp:
         pisaShap = np.array(fp["shap"])
         if description is not None:
-            descriptionIndex = None
-            descs = fp["descriptions"].asstr()  # pylint: disable=no-member
-            for i, desc in enumerate(list(descs)):
-                if desc == description:
-                    descriptionIndex = i
-            descriptionIndexes = np.array(fp["description_index"])
-            rowsToUse = descriptionIndexes == descriptionIndex
+            descs = fp["descriptions"].asstr()[()]
+            rowsToUse = descs == description
             if np.sum(rowsToUse) == 0:
                 raise KeyError(f"The description {description} was not found "
                                "anywhere in the PISA H5.")

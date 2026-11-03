@@ -23,6 +23,8 @@ BREAKING CHANGES:
       should be applied with ``useLegacyLogic = True``, and new lists should use
       ``useLegacyLogic = False``. It is now an error to not specify which type of logic
       to use.
+    * If you're using random sequences in your :py:class:`Organism<bpreveal.gaOptimize.Organism>`s,
+      the ``randomSequence`` argument is now keyword-only.
 
 ENHANCEMENTS:
     * Added support for storing the names of regions when you run ``interpretFlat``
