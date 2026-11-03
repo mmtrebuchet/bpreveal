@@ -94,31 +94,14 @@ input_predictions
     An array of the values of the given metric for each region that was shapped.
     This will have shape ``(num-regions,)``. (Added in BPReveal 5.1.0)
 
-description_index
-    If a bed file was provided, this tells you where the name of that entry is in
-    the ``descriptions`` dataset. If a fasta was provided, it tells you where the
-    text of the comment line can be found in the ``descriptions`` dataset
-    (added in BPReveal 5.3.0).
-
-    .. note::
-        The integers used here may not be sequential. All of the ``alice``
-        entries could have ``description_index == 1`` and ``bob`` could
-        get ``0``. This is an artifact of the parallelization strategy.
-        They will still retrieve the correct name from ``descriptions``.
-
 descriptions
-    If a bed file was provided, then this is a list of unique names present in
-    that bed file. They are indexed by ``description_index``. If a fasta file,
-    this is a list of (unique) strings that are the description lines from the input
-    fasta file (with the leading ``>`` removed). Before BPReveal 5.3.0, this
-    list had shape ``(num-regions,)``. Since 5.3.0, this
-    has been indexed by ``description_index`` and has shape
-    ``(num unique descriptions,)``.
+    If a fasta file was provided (with or without a ``"coordinates"``
+    property), this is a list of strings that are the description lines from
+    the input fasta file (with the leading ``>`` removed). If a bed file was
+    provided (and not a fasta), then this is a list of the names present in
+    that bed file. This list has shape ``(num-regions,)``. If the bed file does
+    not contain a name column, the default ``"."`` will be used.
 
-    .. note::
-        The descriptions may not be listed in the same order they appear
-        in your input file; this is normal. The ``description_index`` dataset
-        will still point to the correct description.
 
 metadata
     A group containing the configuration used to generate the scores.
@@ -182,8 +165,7 @@ contained strings. For consistency with every other tool in the BPReveal suite,
 it was changed to contain an integer index into the ``chrom_names`` dataset.
 
 The ``input_predictions`` field was added in BPReveal 5.1.0.
-``description_index`` was added in 5.3.0
-``descriptions`` had duplicate entries removed in 5.3.0.
+``descriptions`` gets the name from a bed file as of BPReveal 5.3.0.
 
 API
 ---

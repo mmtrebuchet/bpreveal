@@ -15,10 +15,14 @@ BPReveal 5.3.0, 2026-10-29
 
 BREAKING CHANGES:
     * The format of the ``descriptions`` dataset in the h5 files from interpretFlat
-      and interpretPisa was changed to be indexed rather than a list of strings to cut
-      down on duplication. If you were referring to the ``descriptions`` dataset
-      then you need to change from ``fp["descriptions"][i]`` to
-      ``fp["descriptions"][fp["description_index"][i]]``.
+      and interpretPisa was changed to a fixed-length string encoding so that it can
+      be compressed. The upshot is that if you're iterating over the description dataset,
+      you should extract the whole thing to a list (or array) instead of indexing it
+      directly, to avoid spending a lot of time uncompressing the whole dataset.
+    * The GA module had a bug in its corruptor application logic. Old corruptor lists
+      should be applied with ``useLegacyLogic = True``, and new lists should use
+      ``useLegacyLogic = False``. It is now an error to not specify which type of logic
+      to use.
 
 ENHANCEMENTS:
     * Added support for storing the names of regions when you run ``interpretFlat``

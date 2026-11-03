@@ -25,11 +25,12 @@ CORRUPTOR_T: TypeAlias = tuple[int, CORRUPTOR_LETTER_T]
 The change is represented by a single letter. The letters ``ACGT`` indicate a
 SNP at that locus, the letter ``d`` indicates that that base should be deleted,
 and the letters ``ǍČǦŤ`` indicate that the corresponding base should be
-inserted immediately before the locus (or after, if that base was previously
-modified by a SNP). The letter ``r`` indicates a SNP to a random base, and
-``ř`` indicates that a random base should be inserted. See the documentation
-for :py:class:`Organism<bpreveal.gaOptimize.Organism>` for how to use random
-bases. Random bases should usually NOT be used with the GA.
+inserted immediately after the locus (assuming useLegacyLogic is ``False``,
+there is an old bug here before 5.3.0 that would sometimes put insertions
+before the locus). The letter ``r`` indicates a SNP to a random base, and ``ř``
+indicates that a random base should be inserted. See the documentation for
+:py:class:`Organism<bpreveal.gaOptimize.Organism>` for how to use random bases.
+Random bases should usually NOT be used with the GA.
 
 
 Examples::
@@ -197,6 +198,13 @@ class Organism:
     :type corruptors: list[:py:data:`~CORRUPTOR_T`]
     :param randomSequence: (Optional) The sequence to draw random bases from if the
         corruptors include randomness.
+    :param useLegacyLogic: In developing 5.3.0, a bug was identified that causes
+        indels to be mis-positioned. For corruptors designed before 5.3.0,
+        set this to True. For corruptors designed after 5.3.0, set to False.
+        To prevent accidental mis-use, this is a required (keyword) argument as of
+        5.3.0. After 7.0.0, it will default to False.
+        (The buggy logic will be retained forever so that very old
+        corruptors still work.)
 
     If a random sequence is provided, then the ``getSequence`` method will use that
     sequence to draw bases to use when a ``r`` corruptor is found. This object will
@@ -228,9 +236,11 @@ class Organism:
     time you call it. If you want to know what sequence it returned the
     last time it was used, it will be cached in lastSequence for you."""
 
-    def __init__(self, corruptors: list[CORRUPTOR_T], randomSequence: str = "") -> None:
+    def __init__(self, corruptors: list[CORRUPTOR_T], *, useLegacyLogic: bool,
+                 randomSequence: str = "") -> None:
         """Construct an organism with the given corruptors."""
         self.corruptors = sorted(corruptors)
+        self._useLegacyLogic = useLegacyLogic
         for c in corruptors:
             if c[1] == "r":
                 assert len(randomSequence) > 0, \
@@ -327,9 +337,16 @@ class Organism:
                 appliedCorruptors.append([pos, seq[-1]])
             elif cor in "ǍČǦŤ":  # Insertion.
                 # Put in the initial base unless we just had a SNP.
-                if writeHead < pos:
-                    seq.append(initialSequence[readHead])
-                    readHead += 1
+                if self._useLegacyLogic:
+                    # Note that this logic is buggy! It is only retained
+                    # for backward compatibility.
+                    if writeHead < pos:
+                        seq.append(initialSequence[readHead])
+                        readHead += 1
+                else:
+                    if readHead == pos:
+                        seq.append(initialSequence[readHead])
+                        readHead += 1
                 # And now put in the insertion.
                 seq.append({"Ǎ": "A", "Č": "C", "Ǧ": "G", "Ť": "T"}[cor])
                 # No increase in readHead, but set writeHead so I don't copy
@@ -337,9 +354,14 @@ class Organism:
                 writeHead = pos
                 appliedCorruptors.append([pos, cor])
             elif cor == "ř":
-                if writeHead < pos:
-                    seq.append(initialSequence[readHead])
-                    readHead += 1
+                if self._useLegacyLogic:
+                    if writeHead < pos:
+                        seq.append(initialSequence[readHead])
+                        readHead += 1
+                else:
+                    if readHead == pos:
+                        seq.append(initialSequence[readHead])
+                        readHead += 1
                 assert randomSubSequence is not None, \
                     "A random sequence was not provided, but a random corruptor was given."
                 seq.append(randomSubSequence[readHead + randomInsertions])
@@ -456,6 +478,7 @@ class Organism:
                 keepCorruptors.append(c)
         found = False
         numTries = 0
+        candidateCorruptors = []
         while not found:
             numTries += 1
             assert numTries < 100, "WARNING! Took 100 tries on organism " +\
@@ -465,7 +488,8 @@ class Organism:
             candidateCorruptors = sorted(keepCorruptors + [newCor])
             if validCorruptorList(candidateCorruptors):
                 found = checkCorruptors(candidateCorruptors)
-        return Organism(candidateCorruptors, self._randomSequence)  # type: ignore
+        return Organism(candidateCorruptors, randomSequence=self._randomSequence,
+                        useLegacyLogic=self._useLegacyLogic)
 
     def mixed(self, other: "Organism",
               checkCorruptors: Callable[[list[CORRUPTOR_T]], bool]) -> "Organism":
@@ -486,6 +510,8 @@ class Organism:
         If you are using random corruptors (``r``), then the child Organism will
         have its randomSequence taken from ``self``, and not ``other``.
         """
+        assert self._useLegacyLogic == other._useLegacyLogic, "Attempting to mix "\
+            "two organisms with different corruptor application logic."
         fullCorruptorPool = sorted(self.corruptors + other.corruptors)
         corruptorPool = [fullCorruptorPool[0]]
         # If there are any duplicated bases, choose one at random.
@@ -520,7 +546,8 @@ class Organism:
             # of valid corruptors is itself valid.
             if checkCorruptors(chosens):
                 assert validCorruptorList(chosens), "Mixing gave invalid organism."
-                return Organism(chosens, self._randomSequence)
+                return Organism(chosens, randomSequence=self._randomSequence,
+                                useLegacyLogic=self._useLegacyLogic)
         raise ValueError("Took over 100 attempts to mix "
                          "organisms " + str(self.corruptors) + str(other.corruptors))
 
@@ -553,6 +580,11 @@ class Population:
         want to use.
     :param randomSequence: (Optional) The random sequence that will be used
         to supply bases to any organisms that have random (``r``) corruptors.
+    :param useLegacyLogic: If ``False``, use the fixed corruptor application
+        logic implemented in 5.3.0. If ``True``, use the pre-5.3.0 (buggy) logic.
+        This is required as of 5.3.0 but will switch to default False in 7.0.0.
+        You should probably always set this to ``False`` unless you're going to
+        combine the results of this GA run with corruptors designed before 5.3.0.
 
     The initial sequence must be longer than needed for your model.
     The extra length is needed because this GA can have deletions
@@ -585,6 +617,7 @@ class Population:
     always be sorted in increasing order. You could use this, for example, to
     make sure that no two corruptors are next to each other. If you don't wish
     to apply any logic to the corruptors, pass in ``lambda x: True``.
+
     """
 
     initialSequence: str
@@ -613,7 +646,7 @@ class Population:
                  checkCorruptors: Callable[[list[CORRUPTOR_T]], bool],
                  fitnessFn: Callable[[GA_RESULT_T, list[CORRUPTOR_T]], float],
                  numSurvivingParents: int, predictor: utils.BatchPredictor,
-                 randomSequence: str = ""):
+                 *, useLegacyLogic: bool, randomSequence: str = ""):
         """Construct a population."""
         self.initialSequence = initialSequence
         self.inputLength = inputLength
@@ -626,6 +659,7 @@ class Population:
         self.organisms = []
         self.predictor = predictor
         self._randomSequence = randomSequence
+        self._useLegacyLogic = useLegacyLogic
         self._seed()
 
     def _seed(self) -> None:
@@ -660,7 +694,8 @@ class Population:
             cors = [(x[0], random.choice(x[1])) for x in corLocations]
 
             if self.checkCorruptors(sorted(cors)):  # type: ignore
-                return Organism(cors, self._randomSequence)  # type: ignore
+                return Organism(cors, randomSequence=self._randomSequence,  # type: ignore
+                                useLegacyLogic=self._useLegacyLogic)
         raise ValueError("Over 100 attempts to choose corruptors for new organism.")
 
     def runCalculation(self) -> None:
@@ -678,7 +713,7 @@ class Population:
             # the user hasn't already turned it on.
             for i, organism in enumerate(self.organisms):
                 self.predictor.submitString(
-                    organism.getSequence(self.initialSequence, self.inputLength),
+                    organism.getSequence(self.initialSequence, self.inputLength),  # type: ignore
                     i)
                 numInFlight += 1
                 while self.predictor.outputReady():

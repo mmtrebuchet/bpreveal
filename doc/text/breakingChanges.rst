@@ -16,6 +16,8 @@ When BPReveal 7.0.0 is released, the following breaking changes will occur:
    trigger an error. Has emitted a message since 5.1.0.
 2. Using an importance hdf5 from before version 4.0.0 will now result in an
    error instead of a deprecation warning.
+3. The value of ``useLegacyLogic`` in the :py:class:`Organism<bpreveal.gaOptimize.Organism>`
+   class will switch to ``False``.
 
 BPReveal 6.x
 ------------
@@ -58,15 +60,15 @@ BPReveal 5.x
 BPReveal 5.3.0
 ^^^^^^^^^^^^^^
 
-1. When using :py:mod:`interpretPisa<bpreveal.interpretPisa>`
-   or :py:mod:`interpretFlat<bpreveal.interpretFlat>` with a fasta
-   file, the descriptions dataset will have duplicates removed and their order
-   is no longer guaranteed to match the order of regions in the h5. Before, you
-   could get the description for output position ``i`` with
-   ``descriptions[i]``. This will now need to be
-   ``descriptions[description_index[i]]``.
+1. The ``descriptions`` dataset in interpretation h5 files now uses fixed-length strings
+   and compression. If you're working with this dataset, you should load the whole thing
+   into a list (or array) instead of indexing it directly.
 2. The format of Query and Result in :py:mod:`interpretUtils<bpreveal.internal.interpretUtils>`
    were changed. Unless you were writing your own interpretation pipeline, this should not affect you.
+3. A bug in the corruptor-application logic in :py:class:`Organism<bpreveal.gaOptimize.Organism>`
+   was fixed. To apply
+   old corruptor lists, set ``useLegacyLogic`` to ``True``. Since old corruptors could change
+   their effects, it is now required to specify which logic type to use.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^

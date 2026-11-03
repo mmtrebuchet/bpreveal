@@ -40,6 +40,7 @@ class Query:
         track which query was which.
     :param description: The name of the current query. This could be the description line
         (``>`` line) from a fasta file, or the name column from a bed file.
+        (bed files without a name column get ``"."`` by default.
     :param chromName: The chromosome that this sequence is drawn from. May be ``None``,
         for example when drawing from a fasta file.
     :param start: The start coordinate of the interpreted region. if known. For PISA, this is
@@ -467,8 +468,8 @@ class FlatH5Saver(Saver):
     _useTqdm: bool = False
     _outFile: h5py.File
     _chunksToWrite: dict[int, dict]
+    _descriptions: list[str]
     pbar: tqdm.tqdm | None = None
-    descriptionToIdx: dict
 
     def __init__(self, outputFname: str, numSamples: int, inputLength: int,
                  genome: str | None = None, useTqdm: bool = False,
@@ -503,12 +504,8 @@ class FlatH5Saver(Saver):
                                      (self.numSamples, self.inputLength, NUM_BASES),
                                      dtype=ONEHOT_T, chunks=self.chunkShape,
                                      compression="gzip")
-        self._outFile.create_dataset("description_index",
-                                     (self.numSamples,),
-                                     dtype="u4", chunks=(self.chunkShape[0],),
-                                     compression="gzip")
-
-        self.descriptionToIdx = {}
+        # Build descriptions as a list of str so I can store it as a compressed dataset later.
+        self._descriptions = ["" for _ in range(self.numSamples)]
         if self.genomeFname is not None:
             # Note that this is only for bed mode - fasta files with coordinates
             # get their information loaded in the main interpretFlat program.
@@ -569,11 +566,16 @@ class FlatH5Saver(Saver):
         Called in the child process.
         """
         logUtils.debug("Saver closing.")
+        maxLen = 0
+        for desc in self._descriptions:
+            if len(desc) > maxLen:
+                maxLen = len(desc)
 
-        self._outFile.create_dataset("descriptions", (len(self.descriptionToIdx),),
-                                     dtype=h5py.string_dtype("utf-8"))
-        for description, idx in self.descriptionToIdx.items():
-            self._outFile["descriptions"][idx] = description
+        self._outFile.create_dataset("descriptions", shape=(len(self._descriptions),),
+                                     dtype=h5py.string_dtype(length=maxLen),
+                                     compression="gzip")
+        self._outFile["descriptions"][:] = self._descriptions
+
         if self.pbar is not None:
             self.pbar.close()
         self._outFile.close()
@@ -622,12 +624,7 @@ class FlatH5Saver(Saver):
             self._outFile["coords_start"][index] = result.start
             self._outFile["coords_end"][index] = result.end
         description = result.description
-        if description in self.descriptionToIdx:
-            idx = self.descriptionToIdx[description]
-        else:
-            idx = len(self.descriptionToIdx)
-            self.descriptionToIdx[description] = idx
-        self._outFile["description_index"][index] = idx
+        self._descriptions[index] = description
 
         if curChunk["numToAdd"] == 0:
             # We added the last missing entry to this chunk. Write it to the file.
@@ -696,7 +693,7 @@ class PisaH5Saver(Saver):
                                      (self.numSamples,),
                                      dtype="u4", chunks=(self.chunkShape[0],),
                                      compression="gzip")
-        self.descriptionToIdx = {}
+        self._descriptions = ["" for _ in range(self.numSamples)]
         logUtils.debug("Saver initialized, hdf5 file created.")
 
     def _loadGenome(self) -> None:
@@ -751,10 +748,15 @@ class PisaH5Saver(Saver):
         Called from the child process.
         """
         logUtils.debug("Saver closing.")
-        self._outFile.create_dataset("descriptions", (len(self.descriptionToIdx),),
-                                     dtype=h5py.string_dtype("utf-8"))
-        for description, idx in self.descriptionToIdx.items():
-            self._outFile["descriptions"][idx] = description
+        maxLen = 0
+        for desc in self._descriptions:
+            if len(desc) > maxLen:
+                maxLen = len(desc)
+
+        self._outFile.create_dataset("descriptions", shape=(len(self._descriptions),),
+                                     dtype=h5py.string_dtype(length=maxLen),
+                                     compression="gzip")
+        self._outFile["descriptions"][:] = self._descriptions
         if self.pbar is not None:
             self.pbar.close()
         self._outFile.close()
@@ -795,13 +797,7 @@ class PisaH5Saver(Saver):
             self._outFile["coords_chrom"][index] = self.chromNameToIdx[result.chromName]
             self._outFile["coords_base"][index] = result.start
         description = result.description
-
-        if description in self.descriptionToIdx:
-            idx = self.descriptionToIdx[description]
-        else:
-            idx = len(self.descriptionToIdx)
-            self.descriptionToIdx[description] = idx
-        self._outFile["description_index"][index] = idx
+        self._descriptions[index] = description
 
         if curChunk["numToAdd"] == 0:
             # We added the last missing entry to this chunk. Write it to the file.
