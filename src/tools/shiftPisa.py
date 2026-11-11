@@ -92,12 +92,9 @@ def doShift(pisaFnames: list[str], shifts: list[int], outFname: str) -> None:
                 fieldDset = pisaFps[0][fieldName]
                 fieldAr = np.array(fieldDset)
                 for fp in pisaFps[1:]:
-                    if fieldName not in ["descriptions", "description_index"]:
-                        # The descriptions and indices could be out of order
-                        # so just assume it's okay and don't bother checking.
-                        otherDats = np.array(fp[fieldName])
-                        assert np.array_equal(fieldAr, otherDats), \
-                            f"Found different data in {fieldName}. Aborting."
+                    otherDats = np.array(fp[fieldName])
+                    assert np.array_equal(fieldAr, otherDats), \
+                        f"Found different data in {fieldName}. Aborting."
                 outFp.create_dataset(fieldName, data=fieldAr,
                                     compression=fieldDset.compression,
                                     chunks=fieldDset.chunks,

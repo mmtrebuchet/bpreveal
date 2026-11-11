@@ -40,7 +40,7 @@ class Query:
         track which query was which.
     :param description: The name of the current query. This could be the description line
         (``>`` line) from a fasta file, or the name column from a bed file.
-        (bed files without a name column get ``"."`` by default.
+        (bed files without a name column get ``"."`` by default.)
     :param chromName: The chromosome that this sequence is drawn from. May be ``None``,
         for example when drawing from a fasta file.
     :param start: The start coordinate of the interpreted region. if known. For PISA, this is

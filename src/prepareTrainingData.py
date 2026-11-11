@@ -25,6 +25,10 @@ genome
 regions
     is the name of the bed file of regions you will train on. These regions
     must be ``output-length`` in length.
+
+.. note:
+    regions must contain at least 128 entries since that's the chunk size of the data file.
+
 reverse-complement
     A boolean that sets whether the data files will include reverse-complement
     augmentation. If this is set to ``true`` then you must include

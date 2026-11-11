@@ -16,7 +16,8 @@ def runGaOptimization(predictor, fitness, originalSequence, inputLength,
                       numGenerations):
     pop = gaOptimize.Population(originalSequence, inputLength, popSize,
                                 numCorruptors, candidateCorruptors,
-                                lambda _: True, fitness, 1, predictor)
+                                lambda _: True, fitness, 1, predictor,
+                                useLegacyLogic=False)
 
     pop.runCalculation()
 

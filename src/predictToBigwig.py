@@ -152,7 +152,11 @@ def buildRegionList(inH5: h5py.File) -> dict[int, list[Region]]:
     logUtils.debug("Loading coordinate data")
     coordsChrom = list(inH5["coords_chrom"])
     coordsStart = np.array(inH5["coords_start"])
-    coordsStop = np.array(inH5["coords_stop"])
+    if "coords_end" in inH5:
+        coordsStop = np.array(inH5["coords_end"])
+    else:
+        coordsStop = np.array(inH5["coords_stop"])
+
     logUtils.debug("Region data loaded. Sorting.")
     regionList = []
     regionRange = range(numRegions)

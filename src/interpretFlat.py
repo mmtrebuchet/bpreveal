@@ -130,6 +130,8 @@ coords_end
     The end point for each of the regions that were explained. This will have
     shape ``(num-regions,)``. As with ``coords_start``, this corresponds to the
     last base in the *input* to the model.
+    (There is a hardlink to this dataset called ``coords_stop`` because I can never
+    remember which is which.)
 
 coords_chrom
     The chromosome number on which each region is found. These are integer
@@ -329,7 +331,7 @@ def interpretFlat(config: dict) -> None:
                         pysam.FastaFile(config["coordinates"]["genome"]) as genome:
                     bedFp = pybedtools.BedTool(config["coordinates"]["bed-file"])
                     predictUtils.addCoordsInfo(regions=bedFp, outFile=h5fp,
-                                               genome=genome, stopName="coords_end")
+                                               genome=genome)
     logUtils.info("interpretFlat complete, exiting.")
 
 

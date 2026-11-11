@@ -32,9 +32,13 @@ ENHANCEMENTS:
       ``description`` feature when making PISA plots to extract a single region
       from an h5 file that was generated from a bed containing many (differently-named)
       regions.
+    * Prediction h5 files used to have a dataset called ``coords_stop`` whereas
+      interpretation called it ``coords_end``. Now both files have both datasets
+      so you don't have to remember which is which. (``coords_stop`` is a hardlink
+      to ``coords_end`` so it doesn't take any additional space.)
 
 BUG FIXES:
-    * Fixed documentation to reflect the actual behavior of insertions at the same site as a SNP. This will be changed in BPReveal 6.0.
+    * Fixed documentation to reflect the actual behavior of insertions at the same site as a SNP.
     * Fixed the implementation of start-preserving resizing to actually preserve the start position.
     * Fixed the rgba tuple parseSpec method accidentally flipping the green and blue channels.
     * Fixed a missing library directory in the tensorflow install process because of course tensorflow broke things again.

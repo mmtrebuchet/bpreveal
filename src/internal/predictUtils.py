@@ -277,20 +277,18 @@ def addGenomeInfo(outFile: h5py.File, genome: pysam.FastaFile) -> \
 
 
 def addCoordsInfo(regions: pybedtools.BedTool, outFile: h5py.File,
-                  genome: pysam.FastaFile, stopName: str = "coords_stop") -> None:
+                  genome: pysam.FastaFile, stopName: str = "coords_end") -> None:
     """Initialize an hdf5 with coordinate information.
 
     Creates the chrom_names, chrom_sizes, coords_chrom, coords_start,
-    and coords_stop datasets.
+    and coords_stop/coords_end datasets.
 
     :param regions: A BedTool of regions that will be written.
     :param outFile: The opened hdf5 file.
     :param genome: An opened pysam.FastaFile with your genome.
-    :param stopName: What should the stop point dataset be called?
-        For interpretation scores, it should be called coords_end, while
-        for predictions it should be called coords_stop.
-        I'm sorry that this parameter exists.
-
+    :param stopName: Ignored as of BPReveal 5.3.0. Before that, predictions
+        had ``coords_stop`` and interpretations had ``coords_end``. Now both
+        files have both (``coords_stop`` is a hardlink to ``coords_end``).
     """
     chromDtype, chromPosDtype, chromNameToIndex = addGenomeInfo(outFile, genome)
     logUtils.debug("Genome info datasets created. Populating regions.")
@@ -304,5 +302,8 @@ def addCoordsInfo(regions: pybedtools.BedTool, outFile: h5py.File,
     logUtils.debug("Writing coords_start")
     outFile.create_dataset("coords_start", dtype=chromPosDtype, data=startDset)
     logUtils.debug("Writing coords_end")
-    outFile.create_dataset(stopName, dtype=chromPosDtype, data=stopDset)
+    endDset = outFile.create_dataset("coords_end", dtype=chromPosDtype, data=stopDset)
+    # Add a link called coords_stop for backward compatibility.
+    outFile["coords_stop"] = endDset
+
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa

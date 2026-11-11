@@ -113,9 +113,12 @@ coords_start
     The start base of each predicted region.
     Only populated if a bed file and genome were provided.
 
-coords_stop
+coords_end
     The end point of each predicted region.
     Only populated if a bed file and genome were provided.
+    Note that there is a hardlink to this field called ``coords_stop``
+    which was added in 5.3.0 to unify the dataset names between
+    prediction and interpretation.
 
 metadata
     A group containing the configuration that was used when the program was run.
