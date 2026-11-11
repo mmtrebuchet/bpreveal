@@ -26,7 +26,7 @@ class FixLossCallback(Callback):
     model trains based on the actual (perverted) loss, the callbacks see only the idealized
     loss value that this function stuffs into the logs dictionary.
 
-    .. note:
+    .. note::
         This must be the *first* callback when you compile your model.
 
     """
@@ -135,7 +135,7 @@ class ApplyAdaptiveCountsLoss(Callback):
     loss weights could cause the model's loss value to go up even though the model hasn't
     gotten any worse.
 
-    .. note:
+    .. note::
         Since Keras 3.0 doesn't separate out multiple components of the loss and also it lies
         about the values of loss functions, you *must* include a
         :py:class:`FixLossCallback<bpreveal.losses.FixLossCallback>` callback in your callback

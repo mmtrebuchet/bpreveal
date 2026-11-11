@@ -59,7 +59,7 @@ output-prefix
     Keras model, and ``models/solo.history.json``, containing the training
     history.
 
-    .. note:
+    .. note::
         Before BPReveal 5.0, the created file was given a ``.model`` extension
         but this changed to ``.keras`` as of BPReveal 5.0.
 

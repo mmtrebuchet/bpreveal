@@ -1,0 +1,1385 @@
+# BPReveal — Claude's Reference Notes
+
+*Written with an AI tool (Claude Code) for use by Claude Code sessions in this repo; reviewed
+by Charles McAnany. Lives at `etc/CLAUDE_NOTES.md`. The first part was generated from the
+BPReveal manuscript (`paper.tex`, not in the repo); the rest from reading the source.
+Last synced with the code at `5846358` (530dev, 2026-11-11).*
+
+Use this as a quick reference when working in this codebase. When it disagrees with the code,
+the code wins; fix the note. The `claude/` scratch directory that some sessions keep is **not**
+committed, so nothing here may depend on it. Sections at the end cover repo conventions and the
+`test/unit` suite.
+
+---
+
+## What BPReveal Is
+
+A suite of command-line tools for training and interpreting BPNet-derived sequence-to-profile neural network models on genomics data (ChIP-seq, ATAC-seq, MNase-seq, PRO-cap, etc.). The key scientific contribution is **PISA** (Pairwise Influence by Sequence Attribution). PI: Julia Zeitlinger, Stowers Institute. Primary developer: Charles McAnany.
+
+---
+
+## Model Architecture
+
+- **Input:** one-hot encoded DNA, typical length ~3,000 bp
+- **Body:** initial conv layer → stack of dilated convolutions (exponentially increasing receptive field); input length covers the full receptive field (no zero-padding beyond the window)
+- **Output:** one "head" per dataset, each head has two outputs:
+  - **Profile:** logit vector (log-probabilities) over the output window, shape `(output_length, num_strands)`
+  - **Counts:** scalar = ln(total reads in window)
+- Supports multi-task (multiple heads) and multi-strand training simultaneously
+
+### Loss function
+
+```
+loss_head = λ * (ln(n_obs) − ln(n_pred))²
+           − γ * ln(P_mult(k_obs | p_pred))
+loss_total = Σ_heads loss_head
+```
+
+- `λ` = counts loss weight (user-assigned per head)
+- `γ` = profile loss weight (user-assigned per head)
+- `P_mult` = multinomial log-likelihood of observed read counts given predicted logits
+
+---
+
+## Bias Correction (ChromBPNet-style)
+
+Two-model architecture: a **solo model** (bias only) and a **residual model** (biology).
+
+```
+f(ln(P_bias,i)) + ln(P_biology,i) = ln(P_experiment,i)
+```
+
+- Solo model: pre-trained on bias data, weights frozen before residual training
+- Residual model: its logits are added to the frozen solo logits; combined logits go into the standard loss
+- BPReveal's extension over ChromBPNet: applies a nonlinear transform to bias logits before freezing:
+  `f(x) = w1 * sigmoid(w2*x + w3) + w4`
+- For ATAC-seq: solo trained on closed chromatin (has Tn5 bias, no pioneering TF signal)
+- For MNase-seq: solo trained on a **synthetic bias track** derived via PISA (see below)
+
+---
+
+## PISA
+
+For a given input sequence, PISA produces a 2D matrix where `P[i, j]` = the DeepSHAP contribution of input base `i` to the model's predicted logit at output position `j`.
+
+Traditional attribution collapses this to 1D by summing over j (or over a reduced representation of the output). PISA keeps the full 2D structure.
+
+### Algorithm (from paper Box 1)
+
+```python
+buf = (inputLength - outputLength) // 2
+sequence = genome.fetch(j - buf, j + outputLength + buf)
+
+target = model.outputs[headID][0, strandID]
+explainer = shap.DeepExplainer(
+    (model.input, target),
+    ushuffle.shuffleOneHot)   # k-mer-preserving shuffle as reference
+
+shapVals = explainer.shap_values(sequence)
+
+for i in range(j - buf, j + buf):
+    P[i + j, j] = sum(shapVals[i - j + buf])
+```
+
+One DeepExplainer call per output position `j`. Genome-wide PISA in yeast takes days on 3× A100 GPUs.
+
+### Visualizations
+
+- **Squid plots:** lines from input base `i` to output position `j`; color = sign (red=positive, blue=negative); only high-magnitude values drawn
+- **Heatmaps:** pixel at `(x=i, y=j)` = `P[i,j]`; the diagonal `i≈j` is where local effects and enzymatic bias appear; vertical bands are motif effects
+- **BAT (Base Attribution Total) plots:** `BAT(Δ) = mean_i(P[i, i+Δ])` — average contribution as a function of distance from diagonal; used to quantify and compare bias removal
+
+---
+
+## MNase Synthetic Bias Extraction
+
+MNase-seq models predict both 5' and 3' fragment endpoints as separate strands.
+
+**Key insight:** Biological signal (nucleosome positioning) affects both endpoints equally; enzymatic (MNase) bias affects only the endpoint near the cut site. Since the two endpoints are ~150 bp apart (nucleosome diameter), near-diagonal PISA signal on the 5' heatmap will not appear near the diagonal of the 3' heatmap, and vice versa.
+
+### Algorithm (from paper Box 2)
+
+```python
+def getBias(P3, P5, strand):
+    if strand == "3'":
+        P5Shift = shiftLeft(P5, 179)
+        difference = P3 - P5Shift
+    if strand == "5'":
+        P3Shift = shiftRight(P3, 179)
+        difference = P5 - P3Shift
+    # Zero values more than 13 bp from diagonal (not bias)
+    for i, j in all_pixels:
+        if abs(i - j) > 13:
+            difference[j, i] = 0
+    # Shapley efficiency: sum rows to get bias logit track
+    biasLogits = sumRows(difference)
+    bias = softmax(biasLogits)
+    return bias
+```
+
+- Offset of 179 bp = empirically determined; robust for 174–184 bp range
+- `sumRows` justified by the Shapley efficiency property: Σ_i P_{i→j} = model_output(j) − model_output_on_reference(j)
+- Result is a genome-wide MNase bias track used to train the solo bias model
+
+---
+
+## Lean Values and Barrier Identification
+
+Used to find chromatin domain boundary elements (barriers).
+
+**Process:**
+1. Insert a nucleosome-positioning motif at every genome position `k`
+2. Compute `Δ_i = |WTPred_i − MutPred_i|` for each output position `i`
+3. Sum differences to the left and right of the insertion site:
+   - `E_left = Σ_{i=0}^{k-10} Δ_i`
+   - `E_right = Σ_{i=k+10}^{N} Δ_i`
+4. `L^k = E_left − E_right` (positive = left-leaning, negative = right-leaning)
+5. Barriers = positions where `L^k` transitions from positive to negative
+
+**Four test motifs used:**
+- Abf1: `ATCATTGTGCACGG`
+- Rsc3: `CGCG`
+- Reb1: `GCCGGGTAAC`
+- polyA: `AAAAAAA`
+
+**Two barrier-calling metrics:**
+- `S_count`: over ±500 bp window, count sign(L) left minus sign(L) right; peak = barrier candidate
+- `S_deriv`: negative derivative of Butterworth-lowpass-filtered L (10th-order bidirectional, critical freq 1/200); peak = barrier candidate
+
+**Calling rule:** position called as barrier if it scores in ≥7/8 tests (4 motifs × 2 metrics). 4,498 barriers identified in yeast genome, majority within 100 bp of Micro-C boundaries.
+
+---
+
+## Genetic Algorithm (GA)
+
+Finds small sets of mutations that maximize a user-defined fitness over the predicted output profile.
+
+- Operates on a pool of candidate mutations (all substitutions/insertions/deletions, minus user-excluded positions)
+- User specifies: max number of mutations, fitness function (defined over a genomic window), optional PAM-site constraint for CRISPR compatibility
+- Validated at PHO5 locus: 3 mutations introduced new Abf1 motif, repositioned nucleosome in vivo (CRISPR/MNase-seq confirmed)
+
+---
+
+## Biological Results Summary
+
+| Dataset | Organism | Key PISA finding |
+|---|---|---|
+| ChIP-nexus (Oct4/Sox2/Klf4/Nanog) | mouse mESC | Oct4-Sox2 (pioneer TF) → broad ~150 bp effect; Nanog (non-pioneer) → narrow local effect |
+| ATAC-seq (ChromBPNet-style) | Drosophila embryo | Zelda pioneer → ~800 bp chromatin effect; CAckle (CA repeat) → mixed +/− ~100 bp (invisible to 1D attribution) |
+| H3K27ac ChIP-seq | Drosophila embryo | Zelda → central nucleosome depletion dip + flanking acetylation shoulder, ~2 kb range |
+| MNase-seq (bias-corrected) | S. cerevisiae | De novo discovery of Reb1, Abf1, polyA, Rsc3; barriers match Micro-C domain boundaries at higher resolution |
+| Sequence design | S. cerevisiae | GA designed 3-mutation sequence; CRISPR-validated nucleosome repositioning at PHO5 |
+
+---
+
+## Key Source Files
+
+```
+src/
+  interpretPisa.py        # PISA computation
+  interpretFlat.py        # 1D (flat) DeepSHAP/ISM attribution; profile/counts metrics
+  makePredictions.py      # Predictions from bed+genome or fasta
+  predictToBigwig.py      # Prediction h5 -> bigwig
+  makePisaFigure.py       # PISA visualization (squid plots, heatmaps)
+  plotting.py             # Plotting API (PISA configs, coordinate ticks, annotations)
+  gaOptimize.py           # Genetic algorithm
+  motifUtils.py           # Motif scanning / CWM trimming (motifScan etc.)
+  models.py               # Model architecture
+  layers.py               # SHAP-safe custom layers
+  losses.py               # Loss functions (module-level tf.constant: importing it inits the GPU)
+  training.py             # Training loop
+  trainSoloModel.py       # Solo (bias) model training
+  trainCombinedModel.py   # Combined (residual + bias) model training
+  trainTransformationModel.py  # Bias transformation training
+  prepareBed.py, prepareTrainingData.py  # Region selection and training h5 creation
+  generators.py           # Data generators
+  utils.py                # Utilities, loadModel, loadPisa, (Threaded)BatchPredictor, easy* functions
+  schema.py               # JSON schema validation entry point
+  schematools/            # JSON schemas for CLI tool inputs (+ testcases/ used by test_schemas)
+  internal/               # interpretUtils, predictUtils, plotUtils, shap, constants, crashQueue,
+                          #   interpreter, and C sources built with f2py (libslide, libushuffle, libjaccard)
+  tools/                  # Auxiliary CLI tools (shiftPisa, slurm, tileGenome, ...)
+  makePredictionsBed.py, makePredictionsFasta.py  # deprecated; use makePredictions
+bin/                      # CLI wrappers (bin/<tool> config.json)
+test/unit/                # unittest suite (see "Test suite" below)
+demoData/                 # git-ignored fixtures for the tests, distributed as a tarball
+doc/
+  _build/man/man1/        # Man pages for CLI tools
+  _build/man/man7/        # Man pages for concepts (bpreveal.7, pisa.7, etc.)
+  text/                   # RST source for docs
+```
+
+## Software Stack
+
+- Python 3.12, TensorFlow 2.20, Keras 3.11, numpy 2.0, scipy (per the paper; the
+  `bpreveal-312test` dev env had TF 2.20.0 and Keras 3.13.2 on 2026-11-11)
+- pybigwig, pybedtools, pysam, bedtools, MEME suite 5.5.8
+- DeepSHAP (via shap package), ushuffle (k-mer-preserving sequence shuffling)
+- GPL v2+, active dev on branch `530dev`
+
+---
+
+# Codebase Technical Reference
+
+*Generated by reading all source files. Suitable for architectural changes.*
+
+---
+
+## Type System (`src/internal/constants.py`)
+
+```python
+ONEHOT_T      = uint8    # one-hot seq arrays stored on disk and in generators
+MODEL_ONEHOT_T = float32  # CRITICAL: uint8 destroys SHAP/PISA values — reason unknown
+PRED_T        = float32  # logits and predictions
+LOGIT_T       = float32
+IMPORTANCE_T  = float16  # PISA/SHAP scores saved to HDF5 (space saving)
+LOGCOUNT_T    = float32
+
+NUM_BASES     = 4
+H5_CHUNK_SIZE = 128      # HDF5 chunk size for all outputs
+QUEUE_TIMEOUT = 600      # seconds; multiprocessing queue timeout
+```
+
+`GLOBAL_TENSORFLOW_LOADED` (bool) + `MODEL_LOAD_LOCK` (Lock): prevent TF from being
+imported in child processes before `multiprocessing.Process` forks. Any code that calls
+`loadModel()` or `setMemoryGrowth()` sets this flag. `easyPredict()` and
+`easyInterpretFlat()` assert this flag is False before running.
+
+---
+
+## Model Architecture (`src/models.py`)
+
+### soloModel()
+
+```
+Input(inputLength, 4)
+  → [optional Cropping1D if inputLength > needed]
+  → Conv1D(numFilters, inputFilterWidth, activation=relu, padding=valid)
+  → for i in range(numLayers):
+        dilated = Conv1D(numFilters, 3, dilation_rate=2^(i+1), padding=valid, activation=relu)
+        skip = Cropping1D to match dilated output width
+        Add([dilated, skip])
+  → per head:
+        profile: Conv1D(numTasks, outputFilterWidth, padding=valid)  → output shape (outLen, numTasks)
+        counts:  GlobalAveragePooling1D() → Dense(1) → Reshape((1,))
+```
+
+**Output ordering** (critical for any downstream code):
+```
+model.outputs = [profile_head_0, profile_head_1, ..., profile_head_N,
+                 counts_head_0,  counts_head_1,  ..., counts_head_N]
+```
+All profile outputs come first, then all counts outputs. This ordering is assumed
+throughout `training.py`, `interpretFlat.py` (via `numHeads + headID` for counts),
+`generators.py`, and `utils.py` (the `// 2` split in `BatchPredictor`).
+
+### transformationModel()
+
+Wraps a frozen `soloModel`. Each head gets either:
+- `"passthrough"` — Identity (no-op)
+- `"simple"` with types `["linear" | "sigmoid" | "relu"]`:
+  - `"linear"`: `linearRegression` layer (Conv1D kernel=1, for SHAP compatibility)
+  - `"sigmoid"`: `linearRegression` → Sigmoid → `linearRegression`
+  - `"relu"`: `linearRegression` → ReLU → `linearRegression`
+
+The transformation output is then clipped (the profile and counts outputs are
+transformed versions of the bias model's outputs).
+
+### combinedModel()
+
+Returns a **tuple**: `(combined_model, residual_model, readyBiasHeads)`
+
+- `residual_model` is the part that gets trained (the `combinedModel` wraps it)
+- Auto-cropdown: if `inputLength > soloModel.input_shape[1]`, a `Cropping1D` layer is
+  inserted before the bias model input
+- Per head, `use-bias-counts`:
+  - `True` → `CountsLogSumExp` layer adds bias logcounts + residual logcounts
+  - `False` → `Identity` layer (renamed so training metrics match solo naming)
+
+### SHAP-compatibility layers (`src/layers.py`)
+
+**`linearRegression(**kwargs)`** — factory function:
+```python
+Reshape((seqLen, 1, numTasks))
+→ Conv1D(1, kernel_size=1, kernel_initializer="Ones")  # acts as y = m*x+b
+→ Reshape((seqLen, numTasks))
+```
+Dense breaks SHAP backprop; Conv1D with kernel_size=1 has identical semantics and is safe.
+
+**`CountsLogSumExp(Layer)`** — registered as `@keras.saving.register_keras_serializable(package="bpreveal", name="CountsLogSumExp")`:
+- Computes `log(exp(a) + exp(b))` using float64 intermediates
+- Avoids `tf.math.logaddexp` (introduces `SelectV2` op, which breaks SHAP)
+- Manually implements `log(exp(a) + exp(b))` step-by-step using supported ops
+
+---
+
+## Loss Functions (`src/losses.py`)
+
+**`multinomialNll(trueCounts, logits)`**:
+- Flattens logits to `(batch, outputLen*numTasks)`
+- Uses `tfp.distributions.Multinomial` log-prob
+- Returns `−sum(log_probs) / batch_size`
+- Registered: `@register_keras_serializable(package="bpreveal", name="multinomialNll")`
+
+**`weightedMse(weightTensor)`**:
+- Factory function; inner closure `reweightableMse` multiplies MSE by `weightTensor` (a `tf.Variable`)
+- Registered: `name="reweightableMse"` (the inner function name)
+- At prediction time, `dummyMse = weightedMse(nan)` is used to avoid needing the real λ variable
+
+**Custom objects required when loading models**:
+```python
+custom_objects={"multinomialNll": multinomialNll,
+                "reweightableMse": dummyMse,
+                "CountsLogSumExp": CountsLogSumExp}
+```
+Old `.model` files (pre-5.0) also need `tf_keras.models.load_model` with these objects.
+
+---
+
+## Training Pipeline
+
+### `buildLosses(heads)` (`src/training.py`)
+
+For each head, injects a `tf.Variable` called `"INTERNAL_λ-variable"` into the head dict.
+Returns:
+```python
+losses = [multinomialNll] * N + [weightedMse(λ_i)] * N
+loss_weights = [profile_weight_i] * N + [1.0] * N
+```
+
+### `trainWithGenerators()` (`src/training.py`)
+
+- Reads `"train-data"` and `"val-data"` from config (HDF5 paths)
+- Creates `H5BatchGenerators`; calls `addMeanCounts()` on them to initialize λ
+- Calls `trainModel()` internally
+- Saves history to `output-prefix + ".history.json"`, including λHistory
+
+### Callbacks order (`src/callbacks.py`)
+
+`getCallbacks()` returns (in order):
+1. `FixLossCallback` — rewrites `logs["loss"]`/`logs["val_loss"]` by summing component metrics
+2. `EarlyStopping` — patience from config
+3. `ModelCheckpoint` — saves best model
+4. `ReduceLROnPlateau` — reduces LR when val loss plateaus
+5. `ApplyAdaptiveCountsLoss` — updates λ each epoch
+6. `DisplayCallback` — progress display
+
+**`FixLossCallback`**: Keras 3.0 divergence — Keras computes total loss differently from the
+weighted sum of components. This callback overwrites the logged `loss` by summing regex-matched
+component metrics: `.*profile_{headName}_multinomial_nll` and
+`.*logcounts_{headName}_reweightable_mse`.
+
+**`ApplyAdaptiveCountsLoss`**: 
+- `aggression = 0.3`
+- Initial λ: `mean_counts * target * 37.0` (the 37.0 is empirical)
+- Update formula: `λ₁ = t*p / (c*(1−t))` where t=target fraction, p=profile loss, c=counts loss
+- Clamp: 2× per epoch after epoch 1; 10× at epoch 0→1
+- Resets `EarlyStopping`, `ReduceLROnPlateau`, and `ModelCheckpoint` best values on λ change
+
+**`DisplayCallback`**: Outputs training progress in `∬row∬col∬window∬text` format for
+`showTrainingProgress`. Window codes: `"E"`=epoch, `"B"`=batch, `"BH"`=batch header,
+`"V"`=validation, `"λ"`=lambda.
+
+---
+
+## Data Generators (`src/generators.py`)
+
+**`H5BatchGenerator(keras.utils.Sequence)`**:
+- Loads **entire dataset into RAM** at construction time
+- HDF5 training data format:
+  - `"sequence"`: shape `(numRegions, inputLength+2*jitter, 4)`, dtype `ONEHOT_T` (uint8)
+  - `"head_i"`: shape `(numRegions, outputLength+2*jitter, numTasks)`, dtype `PRED_T` (float32)
+  - `"metadata"` group with bpreveal_version, created_date, config
+- Uses `libslide.slide()` / `libslide.slideChar()` for efficient jitter sliding (compiled Fortran via f2py)
+- Jitter: random offset drawn at each sample, seed=1234
+- Shuffles region order each epoch
+- Counts computed on-the-fly: `np.log(np.sum(profileValues, axis=(1,2)))`
+- `addMeanCounts()`: stores `"INTERNAL_mean-counts"` per head, used by `ApplyAdaptiveCountsLoss`
+
+---
+
+## HDF5 File Formats
+
+### Training data (prepareTrainingData output)
+```
+sequence            (numRegions, inputLen+2*jitter, 4)   uint8
+head_0              (numRegions, outLen+2*jitter, tasks)  float32
+head_1              ...
+metadata/
+    bpreveal_version, created_date, config
+```
+Chunks: `(128, seqLen, 4)` and `(128, outLen+2j, tasks)`, compression=gzip.
+
+Reverse-complement augmentation: if `reverse-complement=True`, dataset is doubled (revcomp
+appended). `revcomp-task-order`: list like `[1,0]` for 2-task heads, or `"auto"` (auto=`[0]`
+for 1-task, `[1,0]` for 2-task, error for >2).
+
+Input sequence padding formula: `padding = (inputLength + 2*jitter − outputLength) // 2`
+
+### PISA output (interpretPisa output)
+```
+shap                (numSamples, receptiveField, 4)        float16
+sequence            (numSamples, receptiveField, 4)        uint8
+input_predictions   (numSamples,)                          float32
+shuffle_predictions (numSamples, numShuffles)              float32
+# ALWAYS (5.3.0+, bed or fasta), as of 1353dc2:
+descriptions        (numSamples,)   fixed-length UTF-8 (|S<maxBytes>, min 1), gzip; row i = sample i
+# No description_index (1353dc2 removed 2620d97's unused one; e887f1c's layout was never released)
+# if BED input, additionally:
+coords_chrom        (numSamples,)                          u1/u2/u4 (depends on chrom count)
+coords_base         (numSamples,)                          u4
+chrom_names, chrom_sizes
+metadata/
+    bpreveal_version, created_date, config
+```
+Note: PISA uses `coords_base` (single int), not `coords_start`/`coords_end`.
+
+**5.3.0 descriptions (final form in 1353dc2, 2026-11-03).** e887f1c had deduped
+`descriptions` plus a `description_index`. Charles reverted that ("very-breaking") in
+2620d97, and that layout was **never released**, so no such files exist outside the dev
+branch (Charles, 2026-11-03). As before 5.3.0, `descriptions[i]` is the name of sample `i`,
+shape `(numSamples,)`. New since 5.2.x: it's also written for bed input (bed **name column**,
+`"."` for BED3), and it's fixed-length UTF-8 with gzip, so read it whole
+(`ds.asstr()[()]`), not element by element (changelog advice). For fasta input the strings
+are the `>` lines. 5.2.2 files (`demoData/pisa_006allReb1_{3,5}.h5`) have the same
+row-aligned layout but vlen strings and fasta-only.
+`utils.loadPisa(description=)` is `fp["descriptions"].asstr()[()] == description` (1353dc2).
+That works on vlen and fixed-length, UTF-8 and ASCII, and the 5.2.2 demo files (checked
+2026-11-03 by loading both demo files with a description). 2620d97 bugs fixed in 1353dc2, now pinned
+by `test/unit/interpretUtils/test_description_savers.py` and the non-ASCII bed name in
+`test_pipeline_smoke`: the fixed length was sized in characters, not UTF-8 bytes, and
+all-empty descriptions gave `length=0`, which crashed `done()`.
+Rows sharing a name are concatenated before shearing in `loadPisa`, so a name used for two
+non-adjacent bed regions gives a meaningless shear (documented: names should be distinct).
+`makePisaFigure`/`plotting` exposes this as `"pisa": {"h5-name": ..., "description": ...}`.
+`tools/shiftPisa` copies every non-`shap` dataset from the first file and (since `7adb85c`)
+asserts it is identical in all the others, `descriptions` included.
+
+**Coordinate dataset naming** (5.3.0, `c8a7837`). The last base of a region is called the
+**end** throughout the repo. `predictUtils.addCoordsInfo` writes `coords_end` and adds
+`coords_stop` as an HDF5 **hardlink** to the same dataset (no extra space). Its `stopName`
+parameter is now ignored. Readers should prefer `coords_end` and fall back to `coords_stop`
+for pre-5.3.0 prediction files, as `predictToBigwig.buildRegionList` does.
+
+| File | Datasets |
+|---|---|
+| `makePredictions` output | `coords_chrom`, `coords_start`, `coords_end` (+ `coords_stop` link; pre-5.3.0 files: `coords_stop` only) |
+| `interpretFlat` output | `coords_chrom`, `coords_start`, `coords_end` (+ `coords_stop` link since 5.3.0) |
+| `interpretPisa` output | `coords_chrom`, **`coords_base`** (one base per row; unchanged) |
+
+### Flat interpretation output (interpretFlat output)
+```
+hyp_scores          (numSamples, inputLength, 4)           float16
+input_seqs          (numSamples, inputLength, 4)           uint8
+input_predictions   (numSamples,)                          float32  [added 5.1.0]
+descriptions        (numSamples,)  fixed-length UTF-8, gzip [5.3.0; bed names or fasta > lines]
+# (no description_index; only the unreleased e887f1c had one)
+# if BED input (or fasta + "coordinates" config section, filled in after the run):
+coords_chrom, coords_start, coords_end, chrom_names, chrom_sizes
+metadata/
+    bpreveal_version, created_date, config
+```
+`hyp_scores` contains **hypothetical** contribution scores. Multiply by `input_seqs` to get
+actual contribution scores. This matches the SHAP `useHypotheticalContribs=True` behavior.
+
+---
+
+## Interpretation Engine (`src/internal/interpretUtils.py`)
+
+### Architecture: three-process pipeline
+
+```
+generatorThread → [inQueue] → batcherThread(s) → [outQueue] → saverThread(s)
+```
+
+- `InterpRunner.__init__()`: creates one `inQueue` and one `outQueue` per *metric*
+- Multiple batcher threads for the same metric pull from the same `inQueue`
+- `numThreads` must be divisible by `len(metrics)`
+- Memory fraction per batcher: `0.9/1`, `0.4/2`, `0.25/3`, `0.7/numThreads` for 4+
+
+**`_ShapBatcher`** (backend="shap"):
+- Batch layout in `oneHotBuf`: first `numQueries` rows = real sequences, then `numShuffles` per query
+- Predicts entire batch in one call; then runs `shap_values` on only the real sequences
+- Shuffles generated with `ushuffle.shuffleOHE()` (k-mer preserving) or `rng.permutation`
+
+**`_IsmBatcher`** (backend="ism"):
+- batch size is always 1 (ISMDeepExplainer does its own internal batching)
+- Sliding window: shuffleWidth must be odd; `diffref = reference − mutated`
+
+### Metric functions
+
+**Profile metric** (`interpretFlat.profileMetric`):
+```python
+# Softmax-weighted sum of mean-normalized logits (measures "spikiness")
+logits = reshape(stackedLogits, [-1, outputLen*numTasks])
+meannormed = logits - mean(logits, axis=1)[:, None]
+stopgrad_meannormed = StopGradLayer()(meannormed)  # prevents SHAP through softmax
+softmax_weights = softmax(stopgrad_meannormed, axis=1)
+return sum(softmax_weights * meannormed, axis=1)
+```
+
+**Counts metric** (`interpretFlat.countsMetric`):
+```python
+lambda model: model.outputs[numHeads + headID][:, 0]
+```
+Uses `numHeads + headID` because counts outputs come after all profile outputs.
+
+### `combineMultAndDiffref` vs `standard_combine_mult_and_diffref`
+
+- `useHypotheticalContribs=True` → `combineMultAndDiffref`: computes what each base *would*
+  contribute if it were any of the four nucleotides (hypothetical scores). Used for MoDISco input.
+- `useHypotheticalContribs=False` → `standard_combine_mult_and_diffref`: standard SHAP
+  multiply-and-diffref. Used for PISA.
+
+### isShappable()
+
+Checks that no layer is an old-style `LinearRegression` (from pre-4.3.0 models, which used
+`Dense` instead of `Conv1D` and cannot be shapped). Raises `TypeError` if not shappable.
+
+---
+
+## SHAP Engine (`src/internal/shap.py`)
+
+Modified copy of `shap.TFDeepExplainer` (MIT licensed). Key modifications by Charles McAnany:
+
+**op_handlers additions** (needed for BPReveal/TF2.16+):
+```python
+op_handlers["AddV2"] = passthrough        # basic addition
+op_handlers["SpaceToBatchND"] = passthrough  # dilated conv internals
+op_handlers["BatchToSpaceND"] = passthrough  # dilated conv internals
+op_handlers["StopGradient"] = passthrough    # for the profile metric StopGradLayer
+```
+
+**`custom_record_gradient`**: overrides `_record_gradient` to handle `ResourceGather` ops
+(temporarily lies about dtype from int32→float32 to prevent pruning from gradient graph).
+
+**`ISMDeepExplainer`**: sliding-window in-silico mutation. `shuffleLength` must be odd.
+Score convention: `diffref = reference − mutated` (positive = base contributes to output).
+Returns zeros at positions where the shuffler returned nothing.
+
+**`TFDeepExplainer.execute_with_overridden_gradients`**: hacks into `tf_ops.gradient_registry`
+to redirect op gradient handlers. Restores originals in a `finally` block. This is the hack
+that makes SHAP work with TF — there is no public API for this.
+
+---
+
+## Config JSON Format (from `src/schema.py`)
+
+All config files are parsed by `interpreter.evalFile()`, which is a Python-subset evaluator
+(supports arithmetic, lambdas, list/dict comprehensions, builtins: exp, log, sqrt, abs, min,
+max, sum, len, range; constants: e, pi, true, false, null). This means config files can
+contain expressions like `{"learning-rate": exp(-5)}`.
+
+### trainSoloModel required fields
+```json
+{
+  "train-data": "...", "val-data": "...", "verbosity": "INFO",
+  "settings": {
+    "output-prefix": "...", "epochs": N, "max-jitter": N,
+    "early-stopping-patience": N, "batch-size": N,
+    "learning-rate": 0.001, "learning-rate-plateau-patience": N,
+    "architecture": {
+      "architecture-name": "bpnet",
+      "input-length": N, "output-length": N,
+      "model-name": "...", "filters": N, "layers": N,
+      "input-filter-width": N, "output-filter-width": N
+    }
+  },
+  "heads": [{"num-tasks": N, "profile-loss-weight": N, "head-name": "...",
+             "counts-loss-weight": N  // OR "counts-loss-frac-target": 0.0-1.0
+            }]
+}
+```
+`architecture-name` must be `"bpnet"`. `model-name` and `model-args` are accepted but
+**explicitly ignored** — present for future-proofing. `use-bias-counts` is **forbidden** in
+soloModel/transformationModel heads (only allowed in combinedModel).
+
+### trainCombinedModel differences
+- `settings.transformation-model.transformation-model-file`: path to `.keras` transformation model
+- Each head **requires** `"use-bias-counts": bool`
+- `settings.architecture` same as soloModel
+
+### trainTransformationModel differences
+- `settings.solo-model-file`: path to solo model
+- `settings.input-length`, `settings.output-length` (not under `architecture`)
+- `settings.profile-architecture` and `settings.counts-architecture`:
+  - `{"name": "passthrough"}` or
+  - `{"name": "simple", "types": ["linear"|"sigmoid"|"relu", ...]}`
+
+### interpretPisa required fields
+```json
+{
+  "input-length": N, "output-length": N, "head-id": N, "task-id": N,
+  "output-h5": "...", "num-shuffles": N, "verbosity": "INFO",
+  "correct-receptive-field": true,  // default true since 5.0.0
+  "kmer-size": N,
+  // one of:
+  "genome": "...", "bed-file": "..."
+  // or:
+  "fasta-file": "..."
+}
+```
+`receptiveField = input-length − output-length [+1 if correct-receptive-field]`
+This off-by-one fix was introduced in 5.0.0 and is the default. Old analyses used
+`correct-receptive-field: false`.
+
+### interpretFlat required fields
+```json
+{
+  "input-length": N, "output-length": N, "heads": N (total),
+  "head-id": N, "num-shuffles": N, "verbosity": "INFO",
+  // at least one of:
+  "profile-h5": "...", "profile-task-ids": [0, 1],
+  "counts-h5": "...",
+  // input:
+  "genome": "...", "bed-file": "..."  // OR "fasta-file": "..."
+}
+```
+
+### prepareBed required fields
+```json
+{
+  "heads": [{"bigwig-names": [...], "max-counts": N or "max-quantile": 0-1,
+             "min-counts": N or "min-quantile": 0-1}],
+  "splits": {...},  // train-chroms/val-chroms/test-chroms or train-regions/val-regions/test-regions
+  "genome": "...", "output-length": N, "input-length": N, "max-jitter": N,
+  "remove-overlaps": bool, "overlap-max-distance": N,
+  "verbosity": "INFO"
+}
+```
+
+### prepareTrainingData required fields
+```json
+{
+  "genome": "...", "output-length": N, "input-length": N, "max-jitter": N,
+  "regions": "path/to/bed", "output-h5": "...",
+  "reverse-complement": bool,
+  "verbosity": "INFO",
+  "heads": [{"bigwig-files": [...], "revcomp-task-order": "auto" or [0,1,...]}]
+}
+```
+
+---
+
+## Prediction and Utilities (`src/utils.py`)
+
+### `loadModel(modelFname)`
+- `.model` extension → `tf_keras.models.load_model()` with custom_objects; sets `model.useOldKeras=True`
+- `.keras` extension → `keras.models.load_model()` with custom_objects; sets `model.useOldKeras=False`
+- Falls back from `.model` to `.keras` if file not found
+
+### `loadPisa(fname, description=None)`
+Loads a PISA HDF5, sums over the 4-base axis, then **shears** the matrix:
+- Shearing: row i is shifted right by i positions
+- Crops `receptiveField // 2` from the left and `-receptiveField // 2` (Python floor of a
+  negative, so one more for odd RF) from the right
+- Returns shape `(numRegions, numRegions)` containing the 2D PISA matrix
+- `description` (5.3.0): keep only rows with `descriptions[i] == description` (exact
+  match); `KeyError` if none (see the PISA output format section above)
+
+### `logitsToProfile(logits, logcounts)`
+```python
+profile = scipy.special.softmax(logits) * np.exp(logcounts)
+```
+Returns float32. Input shapes: `(outputLen, numTasks)` and scalar.
+
+### `BatchPredictor` / `ThreadedBatchPredictor`
+Both provide the same API:
+- `submitOHE(sequence, label)` / `submitString(sequence, label)`
+- `getOutput()` → `([profile_head_0_logits, ..., counts_head_0, ...], label)`
+- `getOutputProfile()` → `([profile_head_0, ...], label)` (profiles, not logits)
+
+Auto-tiling: if sequence > inputLength, automatically tiles and averages.
+
+**`ThreadedBatchPredictor`** runs model in a separate `multiprocessing.Process`;
+uses a semaphore to backpressure producers. Semaphore size = `batchSize * numThreads * 32`.
+Deadlock detection: if `sem.get_value() == 0 and predsInFlight > batchSize`, forces output.
+
+---
+
+## Internal Interpreter (`src/internal/interpreter.py`)
+
+`evalFile(fname)` / `evalString(expr, env)` — Python AST evaluator (not `eval()`).
+
+Supports: strings, ints, floats, True/False/None, lists, dicts, list/dict comprehensions,
+indexing, unary/binary/boolean/comparison ops, lambda, if-else expressions.
+
+Available builtins: `exp`, `log`, `sqrt`, `abs`, `any`, `all`, `min`, `max`, `sum`, `len`, `range`
+Constants: `e`, `pi`, `true`, `false`, `null` (JSON-compatible aliases)
+
+**Lambda extension**: default parameters that are lambdas create letrec-style mutual recursion.
+```python
+# Fibonacci that actually works:
+(lambda n, fib=(lambda n: 1 if n <= 1 else fib(n-1) + fib(n-2)): fib(n))(10)
+```
+Once a default is a lambda, you cannot override other defaults in that call.
+
+---
+
+## Genetic Algorithm (`src/gaOptimize.py`)
+
+### Corruptor type system
+
+`CORRUPTOR_T = tuple[int, letter]` where letter is:
+- `"A"/"C"/"G"/"T"` — SNP to that base
+- `"d"` — deletion
+- `"Ǎ"/"Č"/"Ǧ"/"Ť"` — insertion of A/C/G/T (Unicode caron letters). Placement depends on
+  **`useLegacyLogic`**, a required keyword on `Organism` and `Population` since 2620d97
+  (default becomes `False` in 7.0.0; legacy kept forever for old corruptor lists).
+  `mutated`/`mixed`/`_newOrganism` propagate it, and `mixed` asserts both parents agree.
+  - `False` (fixed): always immediately **after** the locus base (or after the SNP'd base).
+  - `True` (legacy, pre-5.3.0): **after** the locus base if that locus has a SNP *or any
+    earlier locus has a SNP/deletion*; otherwise **before** it (verified 2026-11-02 by
+    enumerating corruptor combinations against `getSequence`). The bug: `getSequence` compared
+    `writeHead` (an output-ish index that lags after any SNP/deletion) with input position
+    `pos`. The fix, as implemented, is `readHead == pos`. Pinned in
+    `test/unit/gaOptimize/test_gaoptimize.py`.
+  - The changelog says to use `False` for all new work; `True` exists only for corruptor
+    lists designed before 5.3.0. `doc/demos/runGa.py` and `ga-demo.ipynb` pass `False`.
+  - `randomSequence` is keyword-only on both classes (documented in 1353dc2).
+  - Since 1353dc2, `Organism.__eq__` is False across settings and `cmp` raises `ValueError`;
+    `__hash__` still ignores the flag (allowed: unequal objects may share a hash).
+  - The `Population` and `getCandidateCorruptorList` docs say "AFTER", which is the fixed
+    rule only.
+- `ř` follows the same placement rule as `ǍČǦŤ`
+- `"r"` — random SNP; `"ř"` — random insertion
+
+Constants: `IN_A = "Ǎ"`, `IN_C = "Č"`, `IN_G = "Ǧ"`, `IN_T = "Ť"`, `IN_R = "ř"`
+
+`CANDIDATE_CORRUPTOR_T = tuple[int, str]` where str contains all allowed mutations at that locus.
+
+`GA_RESULT_T = list[tuple[logits, logcounts]]` — one entry per head.
+
+---
+
+## Color System (`src/internal/constants.py`, `src/colors.py`)
+
+`COLOR_SPEC_T` — accepted color specification:
+- String (matplotlib named color or hex)
+- `[r, g, b]` or `[r, g, b, a]` tuple/list
+- `{"rgb": [r,g,b]}` / `{"rgba": [r,g,b,a]}`
+- `{"tol": int}` / `{"tol-light": int}` — Paul Tol colorblind-safe palettes
+- `{"ibm": int}` / `{"wong": int}` — IBM/Wong colorblind-safe palettes
+
+`DNA_COLOR_SPEC_T` — dict with required keys `A`, `C`, `G`, `T` and optional extended/modified
+bases: `Ǎ`, `Č`, `Ǧ`, `Ť` (inserted), `r`, `ř` (random), `d` (deleted)
+
+`GENOME_NUCLEOTIDE_FREQUENCY`: background freq dict for `danRer11`, `dm6`, `hg38`, `mm10`, `sacCer3`.
+
+---
+
+## Multiprocessing Architecture
+
+`CrashQueue` (`src/internal/crashQueue.py`): wraps `multiprocessing.Queue`. On `put()` timeout
+(default 600s), calls `cancel_join_thread()` to break deadlocks from crashed consumers.
+
+Three-process interpretation pipeline (`InterpRunner`):
+1. `_generatorThread`: calls `generator.construct()`, iterates, puts to each inQueue, puts None×numBatchers to signal end
+2. `_generalBatcherThread`: loops `inQueue.get()` until None; calls `finishBatch()`, puts None to outQueue
+3. `_saverThread`: loops `outQueue.get()` until `numBatchers` Nones received; calls `saver.done()`
+
+Multi-metric: each metric gets its own (inQueue, outQueue, saver, batcher). The generator
+pushes every Query to **all** inQueues. Multiple batchers on the same metric share one inQueue.
+
+---
+
+## File Format Summary
+
+```
+*.keras          — Keras 3.0 model file (current format)
+*.model/         — Old Keras 2.x SavedModel directory (pre-5.0, still supported)
+*.h5 / *.hdf5   — HDF5 data files (training, predictions, SHAP scores, PISA)
+*.json           — Config files (parsed by interpreter.py, not plain JSON)
+*.history.json   — Training history (output from trainWithGenerators)
+*.bw / *.bigwig  — BigWig files for genome browser display
+*.bed            — BED format regions
+```
+
+---
+
+## Key Implementation Gotchas
+
+1. **Output index for counts**: `model.outputs[numHeads + headID]`, not `[headID]`.
+   Profile outputs come first, counts outputs second.
+
+2. **MODEL_ONEHOT_T must be float32**: passing uint8 to the model destroys PISA values
+   (reason is mysterious but empirically confirmed).
+
+3. **SHAP breaks on `Dense` layers**: use `linearRegression` (Conv1D kernel=1) instead.
+   Old models (pre-4.3.0) used Dense and cannot be shapped — `isShappable()` detects this.
+
+4. **SHAP breaks on `logaddexp`/`SelectV2`**: use `CountsLogSumExp` layer instead of
+   `tf.math.logaddexp`.
+
+5. **FixLossCallback is mandatory**: Keras 3.0 computes total loss differently from the
+   weighted sum. Without this callback, early stopping and LR reduction fire on wrong values.
+
+6. **correct-receptive-field**: the receptiveField formula has an off-by-one. Default is True
+   (correct) since 5.0.0. Old PISA files may need `correct-receptive-field: false`.
+
+7. **Auto-cropdown**: if the residual model has larger inputLength than the solo model,
+   a Cropping1D is inserted. The solo model does NOT need to have the same inputLength.
+   Implemented in 3.0.0 by Melanie Weilert.
+
+8. **Config files are not plain JSON**: they are parsed by `interpreter.evalFile()`, which
+   supports Python expressions. Do not use `json.load()` to parse them.
+
+9. **`easyPredict` / `easyInterpretFlat`**: cannot be called after TF has been imported.
+   They spawn a separate process to free the GPU when done. Check `GLOBAL_TENSORFLOW_LOADED`.
+
+10. **Thread/process lifecycle**: Generators, Savers, and Batchers must only open files in
+    `construct()` (called in child process), not in `__init__()` (called in parent). This
+    is because file handles are not safely picklable across `multiprocessing.Process` forks.
+
+11. **Model file extension change**: `.model` → `.keras` in BPReveal 5.0. `loadModel()` handles
+    both but emits warnings for old-style `.model` files. Config files should use `.keras`.
+
+12. **PISA shap dimension**: PisaH5Saver crops shap to `result.shap[:self.receptiveField]`
+    — the input sequence has length `inputLength` but only `receptiveField` bases are stored.
+
+13. **FlatH5Saver chunk buffering**: results arrive out-of-order (batchers run in parallel).
+    Results are accumulated per chunk; a chunk is only written to HDF5 when all slots are filled.
+    This keeps memory use bounded without requiring in-order arrival.
+
+14. **`prepareTrainingData` needs ≥ H5_CHUNK_SIZE (128) regions.** This is a documented
+    limitation, **not a bug** (Charles, 2026-11-11). Datasets are created with
+    `chunks=(128, ...)` and h5py rejects a chunk larger than the dataset, so 127 regions crash
+    and 128 work. The `regions` entry in `prepareTrainingData`'s docstring documents it, and
+    `test_pipeline_smoke.TestSmallDatasetChunking` pins only that 128 works.
+
+15. **`limitMemoryUsage()` silently no-ops when `nvidia-smi` is missing.** Not a bug
+    (Charles, 2026-11-10: a machine without `nvidia-smi` is the user's problem). Seen on a
+    workstation with an RTX 3090 Ti that TF can see but no `nvidia-smi` binary. The function
+    warns "I don't think one is available" and returns 0. TF then preallocates all free VRAM
+    in each batcher, and the second concurrent TF process runs out of memory. In tests, any
+    module that runs TF in-process must call `setMemoryGrowth()` first.
+    Related: `setMemoryGrowth()` logs "Not using GPU, or TF already loaded." (reworded in
+    `7adb85c`) when it can't set growth, including when the GPU was already initialized.
+    That doesn't necessarily mean the GPU is unused.
+
+16. **The interpretation pipeline requires a `fork` start method** — open bug, found
+    2026-08-24. `InterpRunner` passes a locally-defined metric closure to its batcher
+    processes; under a spawn default it either raises
+    `AttributeError: Can't get local object 'profileMetric.<locals>.metric'` or hangs with the
+    batchers asleep on their queues. Any caller that was itself spawned hits this. Pinned as
+    an `expectedFailure` in `test/unit/utils/test_easy_functions.py`, which also carries a
+    `set_start_method("fork", force=True)` workaround to delete once fixed.
+
+17. **BED3 input stores description `"."`.** The bed generators take `r.name` from pybedtools,
+    which is `"."` for a BED3 interval. The 5.3.0 interpretPisa docs said `""`; Charles fixed
+    the docstring upstream (2026-10-30), so `"."` is intended. Pinned in
+    `test/unit/test_pipeline_smoke.py` (`test_pisa_unnamed_bed_description_is_dot`).
+
+18. **TF32 makes cross-process predictions differ by ~1e-3.** On an RTX 3090 Ti (Ampere),
+    TF enables TF32 by default, and cuDNN's per-process, per-batch-shape algorithm
+    choice decides whether a conv uses it. The same model can then give logits up to ~2.3e-3
+    apart in two tools (relative ~3e-4). `NVIDIA_TF32_OVERRIDE=0` removes it. Measured
+    2026-10-30 by comparing `interpretPisa`'s `input_predictions` with `makePredictions`
+    logits on the same bases, with TF32 on and off. Size test tolerances with this
+    in mind (see "Numerical tolerances" in the test-suite section). PyTorch's
+    `torch.backends.cudnn.allow_tf32` also defaults to True, so the port will likely see the
+    same thing. (That default is from memory and has not been checked.)
+
+19. **A dead interpretation batcher makes `interpretPisa` exit 0 with a broken file** — open
+    bug (Charles confirmed 2026-11-10). Deliberately not pinned by a test until Charles has
+    properly fixed it (2026-11-11); the regression test comes with the fix. If a batcher process exits
+    with an error (seen: an assert in `limitMemoryUsage`'s free-memory check when the GPU was
+    busy), it becomes a zombie and the pipeline stalls for `QUEUE_TIMEOUT` (600 s). The tool
+    then exits with status **0**, leaving an h5 that can't be read. Root cause: `InterpRunner.run`
+    `join()`s children in a fixed order and never checks `exitcode`. A design was discussed
+    (2026-11-10), but nothing is implemented:
+    - Block on `multiprocessing.connection.wait()` over the children's `Process.sentinel`s.
+      The kernel delivers EOF on a sentinel when its child dies for any reason, SIGKILL
+      included. CPython's `ProcessPoolExecutor` uses the same trick.
+    - On a nonzero `exitcode`, terminate the rest and exit nonzero. This only sees direct
+      children.
+    - For `ThreadedBatchPredictor`, `getOutput` would wait on `[outQueue reader, batcher
+      sentinel]`, and a parent watchdog thread on the sentinels would set a failure flag and
+      release the semaphore so a blocked `submitOHE` wakes and raises. A `_stopping` flag
+      tells a clean `stop()` apart from a crash.
+    - Cautions: don't push error markers into a Queue whose lock a dead process may hold.
+      Don't swap Queues for raw Pipes, because the 64 KiB pipe buffer changes backpressure.
+
+---
+
+## Multiprocessing Architecture (Detailed)
+
+There are **three distinct multiprocessing systems** in BPReveal. They share the CrashQueue primitive but differ in topology, sentinel conventions, and GPU concerns. Architectural changes touching model loading, head count, or output shape must account for all three.
+
+---
+
+### System 1: InterpRunner (`src/internal/interpretUtils.py`)
+
+Used by PISA and flat interpretation (`interpretPisa.py`, `interpretFlat.py`).
+
+**Topology:**
+```
+[Generator process]
+        |
+        | inQueue[0]         inQueue[1]
+        ↓                         ↓
+[Batcher 0] [Batcher 1]   [Batcher 2] [Batcher 3]   ← one group per metric
+        |         |               |         |
+        └────┬────┘               └────┬────┘
+          outQueue[0]             outQueue[1]
+               |                      |
+          [Saver 0]              [Saver 1]
+```
+
+**Rules:**
+- Generator broadcasts every `Query` to **all** `inQueue`s (one per metric).
+- Multiple batchers per metric compete for items from the **same** `inQueue` (load-balanced).
+- `numThreads` = total batcher processes; must be `>= len(metrics)` AND a multiple of `len(metrics)`.
+- Saver counts `None` sentinels: each batcher sends one `None` when exhausted; saver waits for `numBatchers` Nones before calling `done()`.
+- `memFrac` per batcher: 1 thread→0.9, 2→0.4, 3→0.25, 4+→0.7/N. Set before loading TF.
+- All processes are `daemon=True`; parent joins them in order: genThread → batchers → savers.
+- After all savers join, `parentFinish()` is called on each Saver **in the parent thread**.
+
+**Sentinel:** `None` (put into queue by generator/batcher at end of stream).
+
+**Key classes:**
+- `Query(oneHotSequence, passData, index, description, chromName=None, start=None, end=None)`
+  (created by Generator, consumed by Batcher). Since 5.3.0 the coordinates and name are
+  explicit fields; `passData` is now an opaque user object (`None` from the bed/fasta
+  generators, `""`/user list from `ListGenerator`). Before 5.3.0 `passData` carried
+  `(chrom, pos)`/`(chrom, start, end)` or the fasta `>` line. `start` = PISA output base,
+  or leftmost INPUT base for flat; `end` (flat only) exclusive.
+- `Result(inputPrediction, shufflePredictions, query, shap)` (created by Batcher, consumed
+  by Saver) copies `sequence`, `passData`, `index`, `description`, `chromName`, `start`, `end`
+  from the query. Savers write coords from `chromName`/`start`/`end` and collect one
+  description per sample in `self._descriptions` (pre-filled with `""`), written as a
+  fixed-length string dataset in `done()` (2620d97). `ListGenerator` gives every query `""`,
+  but it only feeds `FlatListSaver` (`easyInterpretFlat`), which writes no h5.
+- `Generator` subclasses: `ListGenerator`, `FastaGenerator`, `FlatBedGenerator`, `PisaBedGenerator`
+- `Saver` subclasses: `FlatH5Saver`, `PisaH5Saver`, `FlatListSaver`
+- `_ShapBatcher`: runs DeepSHAP (for PISA/flat interpretation)
+- `_IsmBatcher`: runs ISM (in silico mutagenesis) — does its own internal batching; external batchSize is always 1
+
+**`FlatListSaver` shared memory trick:** Since child-process data doesn't survive after the process exits, `FlatListSaver` uses `multiprocessing.Array` (ctypes `c_float`/`c_int8`) to share results with the parent. `done()` (in child) writes to the shared arrays; `parentFinish()` (in parent, after child exits) reads them. Note: stored as `float32`, not `float16` (`IMPORTANCE_T`), because ctypes has no float16.
+
+---
+
+### System 2: ThreadedBatchPredictor (`src/utils.py`)
+
+Used by `makePredictions.py`, `gaOptimize.py`, and `easyPredict()`.
+
+**Topology:**
+```
+[Parent thread]
+  submit → inQueue[0] → [BatcherProcess 0] → outQueue[0] → getOutput()
+  submit → inQueue[1] → [BatcherProcess 1] → outQueue[1] ↗ (via _outQueueOrder)
+  submit → inQueue[0] → (round-robin)
+```
+
+**Each child process runs a `BatchPredictor`** (single-process synchronous predictor) in a loop reading from its `inQueue`. Inputs are `(sequence, label)` tuples; control messages are strings `"finishBatch"` and `"shutdown"`.
+
+**Order preservation:** parent keeps `_outQueueOrder` deque; each submission records which child queue it went to. `getOutput()` pops from `_outQueueOrder` to know which child to read from next.
+
+**Backpressure (semaphore):**
+- Semaphore capacity = `batchSize * numThreads * 32`
+- Parent acquires semaphore before each `submitOHE()`; child releases after each prediction exits
+- `BatchPredictor` auto-flushes a partial batch when `inWaiting >= batchSize * 16`
+  - **These constants are paired**: 32 (semaphore) and 16 (auto-flush threshold) must stay in sync or deadlocks will occur
+- Explicit deadlock escape: if `sem.get_value() == 0` AND `predsInFlight > batchSize`, child forces one output immediately (in `utils._batcherThread`)
+- `submitOHE` calls `self._sem.acquire(block=True, timeout=6)` and ignores the return value, so a full semaphore costs a 6 s stall, not a hang. (Unclear whether that's an intentional escape.)
+
+**Lifecycle:**
+- `start()`: creates semaphore + inQueues + outQueues + Process objects, starts them all.
+  If already running, warns and does nothing. (Before 5.3.0 / 2fc9322 it replaced the
+  semaphore even when running, so the parent and children held different semaphores and
+  each submit past capacity stalled 6 s on `acquire(timeout=6)`. The realistic trigger was
+  `start=True` + `with predictor:`. Regression test in `test/unit/test_multiproc.py`.)
+- `stop()`: sends `"shutdown"` to each inQueue, joins each process (5s timeout, then `.terminate()`)
+- Context manager (`with predictor:`): nestable; only starts/stops at outermost level (`_contextDepth`)
+- `clear()`: stop + start (reloads model in child)
+
+**TF isolation constraint** (critical): `_batcherThread` asserts `not constants.getTensorflowLoaded()` at entry. This means **the parent process must not import tensorflow or call `loadModel()`/`setMemoryGrowth()`/`limitMemoryUsage()` before spawning a `ThreadedBatchPredictor`**. The `GLOBAL_TENSORFLOW_LOADED` flag is set by any of those functions. Once set, `ThreadedBatchPredictor`, `easyPredict()`, and `easyInterpretFlat()` become unavailable. This is enforced at runtime and will raise an AssertionError.
+
+**Sentinel:** string `"shutdown"` to stop; string `"finishBatch"` to force-flush pending work.
+
+---
+
+### System 3: `scanPatterns` in `src/motifUtils.py`
+
+Used by `motifScan.py` for scanning contribution score HDF5 files for motif hits.
+
+**Topology:**
+```
+[Main thread] → queryQueue → [Scanner 0] → hitQueue → [Writer process]
+                           → [Scanner 1] ↗
+                           → [Scanner N-2] ↗
+```
+
+- `numThreads` total: 1 main thread (query generator) + `(numThreads - 2)` scanner processes + 1 writer process. Minimum 3.
+- Main thread feeds integer indices (0..numRegions-1) into `queryQueue`, then sends `numThreads-2` copies of `-1` (one per scanner) as sentinels.
+- Each scanner process creates a `PatternScanner`, loops reading from `queryQueue`, calls `scanner.scanIndex(idx)` for each, and calls `scanner.done()` (which sends a `-1` to `hitQueue`) on receiving `-1`.
+- Writer process counts down from `numThreads - 2`; when it reaches 0, closes the TSV and exits.
+- **No GPU involved**; purely CPU-bound.
+- Uses plain `multiprocessing.Queue(1024)`, NOT `CrashQueue`.
+
+**Sentinel:** integer `-1` (not `None`).
+
+---
+
+### Cross-system TF isolation rules
+
+The `GLOBAL_TENSORFLOW_LOADED` flag (in `src/internal/constants.py`) prevents TF from being loaded in a parent that then forks children needing a clean TF state.
+
+**Functions that SET the flag** (and thus block child spawning):
+- `utils.loadModel()`
+- `utils.setMemoryGrowth()`
+- `utils.limitMemoryUsage()`
+- Any direct `import tensorflow` or `import keras`
+
+**Functions that CHECK the flag** (and will raise AssertionError if set):
+- `utils.easyPredict()`
+- `utils.easyInterpretFlat()`
+- `_batcherThread()` (the `ThreadedBatchPredictor` child entry point)
+
+**Safe pattern** for a script that needs both predictions and interpretation:
+```python
+# Do all ThreadedBatchPredictor / InterpRunner work FIRST
+predictor = ThreadedBatchPredictor(modelFname, 64)
+with predictor:
+    # make predictions
+# NOW it's safe to load TF directly
+model = utils.loadModel(modelFname)
+preds = model.predict(...)
+```
+
+**Footgun**: importing `bpreveal.internal.shap` or `bpreveal.losses` in the parent also triggers TF loading. Batchers do `import bpreveal.internal.shap` inside the child process function for this reason.
+
+---
+
+### Architectural change checklist
+
+If you modify the model's head structure (add a head, change num_strands, etc.):
+
+1. **InterpRunner**: `numThreads` must remain a multiple of `len(metrics)`. Adding a new metric (e.g., for a new head) means adding a new metric function, a new Saver, and possibly increasing `numThreads`.
+2. **`_generalBatcherThread` memFrac**: The hard-coded fractions (0.9/0.4/0.25) are for 1/2/3 total batcher threads. If you add metrics → more batchers → fraction table needs updating.
+3. **ThreadedBatchPredictor**: The child `BatchPredictor` reads model output ordering as `preds[j]` (logits) then `preds[j + numHeads]` (logcounts). If the output tensor ordering changes, the output-parsing loop in `BatchPredictor.runBatch()` breaks.
+4. **`easyInterpretFlat`**: hardcodes `numThreads=2` (one per metric: profile + counts). Adding a third metric requires changing this call.
+5. **motifScan**: No TF involved; immune to model changes. Only the HDF5 contrib file format matters.
+
+---
+
+# PyTorch Migration
+
+*Added after discussion with Charles McAnany, 2026-06-24.*
+
+---
+
+## Goal and Strategy
+
+The goal is to switch BPReveal's Keras backend from TensorFlow to PyTorch. The mechanism is **Keras 3's multi-backend support**: setting `KERAS_BACKEND=torch` (or equivalent) at startup. The vast majority of BPReveal code is written against the Keras API and requires no changes. Only the handful of places that call TF directly (bypassing Keras) need to be updated.
+
+**This is NOT a wholesale rewrite.** It is a targeted replacement of ~7 TF-specific call sites, plus a full replacement of `shap.py` with a collaborator's PyTorch SHAP implementation.
+
+---
+
+## Backward Compatibility Contract
+
+Charles has defined the following hard requirements:
+
+1. **Old `.keras` files must produce the same output** (within float32 tolerance; bit-for-bit identical is not required and not achievable across backends).
+   - Keras 3 `.keras` files store weights in a backend-agnostic format. Old TF-trained models load correctly under the PyTorch backend. This requirement is satisfied automatically.
+2. **All valid config files remain valid.** No changes to JSON schemas, `interpreter.py`, or the CLI argument structure.
+3. **All HDF5 file structures are frozen.** The training data format (`prepareTrainingData` output), PISA output, flat interpretation output, and prediction output must not change. Charles has a collaborator who generates training HDF5 files independently; breaking their format is unacceptable.
+   - Note (2026-10-30): Charles made a deliberate, documented breaking change to the PISA and flat-interpretation `descriptions` dataset in 5.3.0 (see the HDF5 section). So "frozen" constrains what *the port* may change, not Charles's own versioned releases. (Confirmed by Charles 2026-10-30.)
+4. **All CLI interfaces remain functional.** Same tools, same flags, same behavior.
+5. **Exception:** user code that directly indexes `model.outputs[i]` is acknowledged as fair game to break, since that's an internal implementation detail not part of the public API.
+
+---
+
+## What STAYS the Same (No Changes Needed)
+
+- All model architecture code (`models.py`, `layers.py` after fixing `tf.` calls)
+- Training pipeline, callbacks, generators (after fixing `tf.Variable` → `keras.Variable`)
+- `BatchPredictor` / `ThreadedBatchPredictor` — they call `model.predict()`, which is Keras
+- All HDF5 I/O code
+- Config parsing (`interpreter.py`)
+- All CLI tool scripts
+- `motifUtils.py`, `gaOptimize.py`, visualization code — no TF dependency
+- The entire `src/internal/interpretUtils.py` pipeline structure — its TF dependency is indirect (through the `shap.py` explainer objects)
+
+---
+
+## What MUST Change
+
+### 1. `src/internal/shap.py` — **Full replacement** (highest priority)
+
+This is a modified copy of `shap.TFDeepExplainer`. It is deeply coupled to TF internals:
+- Imports `tensorflow.python.eager.backprop`, `tensorflow.python.eager.execute`, `tensorflow.python.framework`
+- Hacks into `tf_ops.gradient_registry` to override op gradient handlers at runtime
+- Uses `tf.GradientTape`, `tf.constant`, `tf.split`, `tf.where`, `tf.reduce_max`, `tf.exp`, `tf.gradients`, etc. throughout
+
+**Action:** Replace entirely with the collaborator's PyTorch SHAP implementation. Do not port this file; it should be deleted and substituted.
+
+**Interface requirement:** `interpretUtils.py` constructs the explainer via calls like:
+```python
+metric = lambda model: model.outputs[headID][0, strandID]
+explainer = TFDeepExplainer((model.input, metric(model)), background_fn)
+shapVals = explainer.shap_values(sequence)
+```
+The replacement explainer must accept this same interface (or `interpretUtils.py` gets a small adapter). Clarify the exact interface with the collaborator before coding.
+
+**`ISMDeepExplainer`** is also defined in `shap.py` and must be preserved or re-implemented. It is used by `interpretFlat.py` when `backend="ism"`.
+
+### 2. `src/losses.py` — Remove `tensorflow_probability`
+
+Current implementation:
+```python
+import tensorflow_probability as tfp
+distribution = tfp.distributions.Multinomial(total_count=totalCounts, logits=logits)
+return -sum(distribution.log_prob(...)) / batch_size
+```
+
+`tensorflow_probability` is TF-specific. Replace with a manual `keras.ops` expression. The multinomial log-likelihood decomposes as:
+```
+log P(k | logits) = sum_i(k_i * log_softmax(logits)_i) + log(n!) - sum_i(log(k_i!))
+```
+The factorial terms are constant w.r.t. logits (they don't affect gradients). The loss reduces to:
+```python
+keras.ops.sum(trueCounts * keras.ops.log_softmax(logits, axis=-1))
+```
+Negate and divide by batch size to match current behavior. **Write a numerical test before and after** to verify the loss values match (to float32 tolerance) on a fixed input.
+
+Also fix: `tf.Tensor` type annotations → `Any` or remove.
+
+### 3. `src/layers.py` — Replace `tf.` ops with `keras.ops`
+
+Lines 120–127 in `CountsLogSumExp.call()`:
+```python
+# Current (TF-specific):
+x1 = tf.cast(x1, tf.float64)
+x2 = tf.cast(x2, tf.float64)
+expx1 = tf.math.exp(x1)
+expx2 = tf.math.exp(x2)
+logsumexp = tf.math.log(sumexp)
+return tf.cast(logsumexp, inp1.dtype)
+
+# Replacement (backend-agnostic):
+x1 = keras.ops.cast(x1, "float64")
+x2 = keras.ops.cast(x2, "float64")
+expx1 = keras.ops.exp(x1)
+expx2 = keras.ops.exp(x2)
+logsumexp = keras.ops.log(sumexp)
+return keras.ops.cast(logsumexp, inp1.dtype)
+```
+
+Also remove `import tensorflow as tf` from this file.
+
+**Note:** The reason `CountsLogSumExp` manually implements log-sum-exp (instead of using `tf.math.logaddexp`) is that `logaddexp` introduces a `SelectV2` op that breaks SHAP. Verify that the `keras.ops` equivalent does NOT introduce a `SelectV2` op in the PyTorch backend before accepting this change.
+
+### 4. `src/training.py` — Replace `tf.Variable` with `keras.Variable`
+
+```python
+# Current:
+import tensorflow as tf
+λ = tf.Variable(λInit, dtype=tf.float32)
+# ...
+if isinstance(cfg, tf.Variable):
+    return float(cfg)
+
+# Replacement:
+λ = keras.Variable(λInit, dtype="float32", trainable=False)
+# ...
+if isinstance(cfg, keras.Variable):
+    return float(cfg)
+```
+
+Remove `import tensorflow as tf`.
+
+### 5. `src/interpretFlat.py` — Type annotation only
+
+Inside `profileMetric`, the local `StopGradLayer` has `def call(self, x: tf.Tensor) -> keras.KerasTensor:`
+→ Remove `tf.Tensor` annotation (use `Any` or just the return type).
+Remove the function-local `import tensorflow as tf` just above it (it was imported solely for this type annotation inside a local class definition).
+
+### 6. `src/utils.py` — GPU configuration
+
+Current code (in `setMemoryGrowth()` and `limitMemoryUsage()`):
+```python
+import tensorflow as tf
+gpus = tf.config.list_physical_devices("GPU")
+tf.config.experimental.set_memory_growth(device=gpus[0], enable=True)
+# and:
+tf.config.set_logical_device_configuration(...)
+```
+
+PyTorch/Keras-with-PyTorch-backend handles GPU memory differently — there is no need to manually enable memory growth. These calls should be **removed** (not replaced). If GPU device selection is still needed, use `torch.cuda.set_device()` or the Keras device API.
+
+The `setMemoryGrowth()` and `limitMemoryUsage()` functions in `utils.py` wrap these calls and are called in many places. Once TF is gone, these functions become no-ops or can be removed entirely. If removed, update all call sites.
+
+### 7. `src/showModel.py` — Already done in code
+
+`main()` already does `from keras.utils import plot_model`. Only the module docstring
+example still says `from tensorflow.keras.utils import plot_model`. The module is deprecated
+(removal planned for 6.0.0).
+
+### 8. `src/internal/disableTensorflowLogging.py` — Delete or gut
+
+This file suppresses TF log spam. Without TF, it is meaningless. Either:
+- Replace with a no-op stub (safest — avoids breaking any import that references it)
+- Delete and remove the import from every file that imports it
+
+---
+
+## GLOBAL_TENSORFLOW_LOADED Simplification
+
+Once TF is fully removed, the `GLOBAL_TENSORFLOW_LOADED` flag and the entire process isolation system built around it become unnecessary. **Do this last**, after the rest of the migration is verified working.
+
+Specifically:
+- The flag in `constants.py` and `constants.getTensorflowLoaded()` / `setTensorflowLoaded()` can be removed
+- The `MODEL_LOAD_LOCK` can be removed
+- `setMemoryGrowth()` / `limitMemoryUsage()` become no-ops or are removed
+- The assertion in `_batcherThread()` (`assert not constants.getTensorflowLoaded()`) goes away
+- `easyPredict()` and `easyInterpretFlat()` no longer need to check the flag
+- **The `ThreadedBatchPredictor` architecture can be dramatically simplified** since PyTorch does not require GPU context isolation between parent and child processes. Whether to simplify it is a separate decision — the existing architecture works fine, it's just more complex than necessary.
+
+---
+
+## Migration Order (Recommended)
+
+Go bottom-up through the dependency graph. Do not touch `shap.py` last — its replacement defines the interface that `interpretUtils.py` uses, so it should be specified (even if not yet fully implemented) early.
+
+1. **Write characterization tests first**: before changing any file, write a test that captures the current numerical behavior (loss values, layer outputs, model predictions) on a fixed input. These tests are the safety net.
+2. `losses.py` — small, self-contained, well-tested via the characterization test
+3. `layers.py` — small, verify SHAP compatibility of `keras.ops` ops in PyTorch backend
+4. `training.py` — `tf.Variable` → `keras.Variable` only
+5. `interpretFlat.py` and `showModel.py` — trivial
+6. `utils.py` — remove GPU config; audit `setMemoryGrowth`/`limitMemoryUsage` call sites
+7. `disableTensorflowLogging.py` — stub or delete
+8. **`shap.py` replacement** — coordinate with collaborator; define the interface contract first
+9. **`GLOBAL_TENSORFLOW_LOADED` removal** — only after everything else passes
+
+---
+
+## Testing Strategy
+
+The existing `doc/demos/osknAcceptance.ipynb` is a system test — good for "did I break everything" but not for piecemeal changes. For the migration, write targeted numerical tests before each file change:
+
+- **`losses.py` test**: forward pass with fixed `trueCounts` and `logits` arrays; assert new loss matches old loss to `atol=1e-5`.
+- **`layers.py` test**: forward pass through `CountsLogSumExp` with fixed inputs; check output matches reference.
+- **Model prediction test**: load a known `.keras` model, run `model.predict()` on a fixed one-hot input, assert outputs match reference values (saved from the TF backend run) to `atol=1e-4`.
+- **Integration test**: run one training epoch on a small synthetic dataset; verify loss decreases.
+
+Charles confirmed that float32 tolerance (not bit-for-bit) is acceptable for "same output" across backends.
+
+---
+
+# Repo Conventions
+
+*Things not obvious from reading the code. Collected from working with Charles, 2026-07 to 2026-11.*
+
+- **Canonical CLI names.** Use `makePredictions` and `interpretPisa`. The `*Bed`/`*Fasta`
+  variants (`makePredictionsBed`, `interpretPisaBed`, `interpretPisaFasta`, ...) are
+  **deprecated**. The canonical tools dispatch on whether the config has `bed-file` +
+  `genome` or `fasta-file`. Write new configs and tests against the canonical names.
+- **"end", not "stop"** (`c8a7837`): the last base of a region is called `end` in code, docs
+  and datasets. Note that pybedtools' `Interval` still spells it `.stop`.
+- **Release intent lives in `doc/text/changelog.rst` and `doc/text/breakingChanges.rst`.**
+  Read them first after pulling a new version. They state intent that diffs don't show, such
+  as which behavior is legacy-only or what changes in 6.0/7.0.
+- **Which checkout `import bpreveal` loads.** In the dev conda env, a `.pth` file adds a
+  `pkg/` directory whose `bpreveal` is a symlink to `../src` of a checkout, which may not be
+  the one you are in. If two checkouts could differ, print `bpreveal.__file__`, and say which
+  code ran. `bin/<tool>` runs this checkout's script but imports whatever `bpreveal`
+  resolves to. Don't read files under `pkg/` (Charles's request); read `src/`.
+- **Git-tracked vs. not.** `.gitignore` has `/test/*` with `!/test/unit/`, so `test/unit` is
+  tracked and the rest of `test/` (acceptance-test output) isn't. `demoData/` is ignored and
+  shipped as a tarball. The `claude/` scratch directory is not committed.
+- **Cluster jobs.** Write SLURM scripts with BPReveal's own `src/tools/slurm.py`. Charles
+  reviews and submits them; Claude never submits jobs.
+- **Out of scope for tests** (Charles, 2026-07-29): the lean-value/barrier method and the MNase
+  bias-extraction scripts.
+
+---
+
+# Test Suite (`test/unit`)
+
+*Built 2026-07 to 2026-11 with Claude Code; committed in `5846358`.*
+
+## Running
+
+```
+python -m unittest discover -s test/unit        # from the repo root; whole suite
+python -m unittest -v models.test_model_predictions   # from test/unit; one module
+```
+
+On an RTX 3090 Ti, the full suite (236 tests) takes about 140 s. The expected result is
+`OK (expected failures=1)`. The one expected failure is gotcha 16, the fork start method in
+`utils/test_easy_functions.py`. Uses **`unittest`, not pytest.** The `bpreveal-312test` env
+is the one Charles uses for this suite.
+
+## Structure
+
+- One subdirectory per source module (`bedUtils/`, `gaOptimize/`, `models/`, ...), plus three
+  top-level modules:
+  - `test_pipeline_smoke.py`: prepareTrainingData → trainSoloModel → makePredictions →
+    interpretPisa on real yeast MNase data.
+  - `test_multiproc.py`: ThreadedBatchPredictor semaphore backpressure and `start()`
+    regressions.
+  - `test_suite_wiring.py`: tests the runner itself, using `suiteFixtures/`.
+- **`suiteSetup.py`** runs each test module in its own `sys.executable` subprocess. The child
+  logs per-test outcomes as JSON lines, and the parent replays them, so output looks like a
+  normal run. Why: TF grabs nearly all GPU memory on first touch and never frees it, which
+  would starve tests that start their own GPU workers. The module docstring has the full
+  rationale and gotchas. Every test module:
+  1. has a "made with an AI tool" note in its docstring (`test_schemas.py` excepted, per
+     Charles);
+  2. finds fixtures through `suiteSetup.demoDataPath()`. Missing data fails loudly at import,
+     never with a SkipTest;
+  3. ends with `load_tests = suiteSetup.subprocessLoadTests()`.
+- **A module must not touch the GPU at import.** Discovery imports every module into the
+  runner. `import bpreveal.losses` initializes the GPU (module-level `tf.constant`, about
+  20 GB preallocated), so `test_losses` imports it lazily. The runner reports an ERROR if it
+  holds GPU memory.
+- Which modules use the GPU in their own process (probed 2026-11-10): `losses`, `layers`,
+  `models.test_old_model_format` (~20.6 GB), and `models.test_model_predictions` (~550 MB).
+  `easy_functions`, `multiproc` and `pipeline_smoke` use it only in children.
+  `test_multiproc`'s driver spawns its batchers.
+- **Data:** fixtures live in `demoData/`: `sacCer3.fa`, `mnase_midpoint.bw`, `abf1.bed`,
+  models, the oskn demo, the 5.2.2 PISA files and `generatorTest/`. The reference `.npz`
+  snapshots are committed in `test/unit/models/`. Regenerate them with
+  `makeReferencePredictions.py` or `makeOldModelReference.py`, and only after showing the
+  new outputs are correct by other means. demoData has no mm10/dm6 fasta, so the
+  `noResidual` and `oskn_combined` model tests are structural only.
+
+## Philosophy (Charles's direction)
+
+- **Real and correct beats fast.** The acceptance test (`doc/demos/osknAcceptance.ipynb`)
+  takes ~6 h and runs once per release, and development is not driven by a fast test loop.
+  Use real models and real data. Assert against **independently derived** expected values
+  (hand-worked examples, a second reference computation, pysam/pyBigWig) rather than
+  restating the implementation. Don't mock for speed. Prefer workflow tests where they cover
+  the behavior.
+- **Numerical tolerances.** Never assert bit-exact model output, and don't contort a test to
+  keep the arithmetic identical. Size model-output tolerances for ~1e-3 *relative* noise
+  (TF32 now, and the PyTorch port later), with an `rtol` term, because logits reach |137|
+  in transformation and combined models. Currently `test_model_predictions` uses
+  `atol=2e-2, rtol=1e-3`, and the PISA-vs-makePredictions alignment check in
+  `test_pipeline_smoke` uses `atol=2e-2`.
+  - Measure spread across *separate processes* and different batch shapes, with TF32 on.
+  - For stochastic quantities (SHAP with N shuffles, short training runs), assert a range
+    derived from several observed runs.
+  - State in the docstring what was measured.
+  - Reference measurements on an RTX 3090 Ti: the four `.keras` demo models move ≤3.1e-5
+    with TF32 toggled, the old `yeast_mnase_residual.model` moves 5.7e-3, and a batch-shape
+    change alone moved logits by up to 3e-5.
+
+## Known gaps
+
+- Gotcha 19 (a dead batcher makes the tool exit 0) is not pinned by a test. That's
+  deliberate: the test is to be written with the fix, and will cost ~60 s per run.
+- `test_pipeline_smoke.test_predictions_structure` still asserts `coords_stop`, and its
+  docstring describes the pre-`c8a7837` naming. It passes through the hardlink but doesn't
+  pin `coords_end`.
+- Killing only the runner PID orphans module subprocesses. Ctrl-C is fine.
+- `utils/test_easy_functions.py`'s timeout kills only its worker, not that worker's batchers.
+- `predictUtils.addGenomeInfo`'s uint64 path is not covered.
+- A CPU-vs-GPU mode (run the child with `CUDA_VISIBLE_DEVICES=""`) was designed into
+  `suiteSetup` but not built.
+- `demoData/generatorTest/generatorTest.json`'s `output-prefix`/`train-data`/`val-data` are
+  placeholders (`unused-by-test_generators/...`). The test reads only `settings`/`heads`, and
+  there is no `nonpeak_val.h5`, so the config is not runnable as a training config.

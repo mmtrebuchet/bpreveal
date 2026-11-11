@@ -4,8 +4,9 @@
 Made with an AI tool (Claude Code).
 
 Fixtures: ``demoData/generatorTest/generatorTest.json`` (a 4-head, 2-task training config;
-only its settings and heads are used, so its stale absolute ``train-data``/``val-data`` paths
-don't matter) and ``demoData/generatorTest/nonpeak_train.h5`` (real training data).
+only its settings and heads are used, so its ``output-prefix``/``train-data``/``val-data`` are
+placeholders under ``unused-by-test_generators/``) and
+``demoData/generatorTest/nonpeak_train.h5`` (real training data).
 
 Run with::
 

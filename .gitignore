@@ -7,6 +7,7 @@ dist
 !/test/unit/
 __pycache__/
 scratch
+claude/*
 .snakemake
 src/__pycache__
 src/tools/__pycache__

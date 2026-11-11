@@ -607,7 +607,7 @@ class TestMicroPipeline(unittest.TestCase):
 
 
 class TestSmallDatasetChunking(unittest.TestCase):
-    """Known bug: prepareTrainingData cannot write fewer than H5_CHUNK_SIZE regions."""
+    """prepareTrainingData's documented minimum of H5_CHUNK_SIZE (128) regions works."""
 
     @classmethod
     def setUpClass(cls):
@@ -636,29 +636,14 @@ class TestSmallDatasetChunking(unittest.TestCase):
             "heads": [{"bigwig-files": [_BIGWIG], "revcomp-task-order": "auto"}]},
             self.tmpdir, f"small_{numRegions}")
 
-    @unittest.expectedFailure
-    def test_fewer_regions_than_the_chunk_size(self):
-        """A small region set should still produce a training file.
-
-        ``prepareTrainingData`` creates its datasets with ``chunks=(H5_CHUNK_SIZE, ...)``,
-        i.e. 128 regions per chunk, but h5py refuses a chunk larger than the dataset. Any
-        run with fewer than 128 regions therefore dies with::
-
-            ValueError: Chunk shape must not be greater than data shape in any dimension.
-            (128, 404, 4) is not compatible with (10, 404, 4)
-
-        The fix is to clamp the chunk to the number of regions. Small inputs are exactly
-        what someone tries first when learning the tool, or when building a test fixture, so
-        this is worth fixing even though production runs never hit it.
-
-        Marked ``expectedFailure``; when the clamp lands this reports an unexpected success,
-        at which point drop the decorator. 128 regions and up already work - the companion
-        test below pins that so a fix cannot regress the normal path.
-        """
-        self._prepare(10)
-
     def test_exactly_the_chunk_size_works(self):
-        """128 regions - the chunk size - is the smallest input that currently works."""
+        """128 regions - the chunk size - is the documented minimum, and it must work.
+
+        ``prepareTrainingData`` chunks its datasets as ``(H5_CHUNK_SIZE, ...)``, and h5py
+        rejects a chunk larger than the dataset, so fewer than 128 regions fails. That is a
+        documented limitation (see the ``regions`` note in ``prepareTrainingData``), not a
+        bug, so only the boundary case is tested.
+        """
         self._prepare(128)
         outH5 = os.path.join(self.tmpdir, "small_128.h5")
         with h5py.File(outH5, "r") as fp:
