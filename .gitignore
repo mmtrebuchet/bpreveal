@@ -1,7 +1,11 @@
 **/.ipynb*
 tmp
 dist
-test
+# test/ holds acceptance-test output, except test/unit/ (the unit tests), which is tracked.
+# Its data lives in demoData/ (ignored below), distributed as a tarball.
+/test/*
+!/test/unit/
+__pycache__/
 scratch
 .snakemake
 src/__pycache__
