@@ -21,7 +21,7 @@ resize-mode
     specifies where in the regions in the bed file the output regions should
     be centered.
     Note that this program assumes your bed files are in bed3 format, that
-    is, (chrom, start, stop).
+    is, (chrom, start, end).
     If you have additional columns with information like peak offset, those
     data will be ignored.
 

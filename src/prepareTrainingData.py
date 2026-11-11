@@ -147,8 +147,8 @@ def getSequences(bed: pybedtools.BedTool, genome: pysam.FastaFile, outputLength:
     for i, region in enumerate(bed):
         chrom = region.chrom
         start = region.start - padding
-        stop = region.stop + padding
-        seq = genome.fetch(chrom, start, stop)
+        end = region.stop + padding
+        seq = genome.fetch(chrom, start, end)
         if not revcomp:
             seqs[i] = utils.oneHotEncode(seq)
         else:
@@ -189,8 +189,8 @@ def getHead(bed: pybedtools.BedTool, bigwigFnames: list[str], outputLength: int,
             for j, region in enumerate(bed):
                 chrom = region.chrom
                 start = region.start - jitter
-                stop = region.stop + jitter
-                bwVals = np.nan_to_num(fp.values(chrom, start, stop))
+                end = region.stop + jitter
+                bwVals = np.nan_to_num(fp.values(chrom, start, end))
                 if not revcomp:
                     headVals[j        , :, i         ] = bwVals  # noqa
                 else:

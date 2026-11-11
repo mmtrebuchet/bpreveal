@@ -1042,8 +1042,8 @@ class PisaBedGenerator(Generator):
         curChrom, curStart, curName = self.shapTargets[self.readHead]
         padding = (self.inputLength - self.outputLength) // 2
         startPos = curStart - padding
-        stopPos = startPos + self.inputLength
-        seq = self.genome.fetch(curChrom, startPos, stopPos)
+        endPos = startPos + self.inputLength
+        seq = self.genome.fetch(curChrom, startPos, endPos)
         assert len(seq) == self.inputLength, \
             f"Sequence at {curChrom}, {curStart} has wrong length: {len(seq)}"
         oneHot = utils.oneHotEncode(seq)

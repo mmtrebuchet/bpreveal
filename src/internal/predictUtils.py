@@ -211,12 +211,12 @@ class H5Writer:
     def commit(self) -> None:
         """Actually write the data out to the backing hdf5 file."""
         start = self.writeHead
-        stop = start + self.batchWriteHead
+        end = start + self.batchWriteHead
         for headID in range(self.numHeads):
             headGroup = self._fp[f"head_{headID}"]
             headBuffer = self.headBuffers[headID]
-            headGroup["logits"][start:stop] = headBuffer[1][:self.batchWriteHead]
-            headGroup["logcounts"][start:stop] = headBuffer[0][:self.batchWriteHead]
+            headGroup["logits"][start:end] = headBuffer[1][:self.batchWriteHead]
+            headGroup["logcounts"][start:end] = headBuffer[0][:self.batchWriteHead]
         self.writeHead += self.batchWriteHead
         self.batchWriteHead = 0
 

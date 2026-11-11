@@ -22,7 +22,8 @@ BREAKING CHANGES:
     * The GA module had a bug in its corruptor application logic. Old corruptor lists
       should be applied with ``useLegacyLogic = True``, and new lists should use
       ``useLegacyLogic = False``. It is now an error to not specify which type of logic
-      to use.
+      to use. Use ``False`` for all projects going forward, ``True`` exists only for
+      backward compatibility with corruptors that were designed before 5.3.0.
     * If you're using random sequences in your :py:class:`Organism<bpreveal.gaOptimize.Organism>`s,
       the ``randomSequence`` argument is now keyword-only.
 
@@ -35,7 +36,8 @@ ENHANCEMENTS:
     * Prediction h5 files used to have a dataset called ``coords_stop`` whereas
       interpretation called it ``coords_end``. Now both files have both datasets
       so you don't have to remember which is which. (``coords_stop`` is a hardlink
-      to ``coords_end`` so it doesn't take any additional space.)
+      to ``coords_end`` so it doesn't take any additional space.) The repo now consistently
+      refers to the last base in a region as ``end``.
 
 BUG FIXES:
     * Fixed documentation to reflect the actual behavior of insertions at the same site as a SNP.

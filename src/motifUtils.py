@@ -170,7 +170,7 @@ def cwmTrimPoints(cwm: npt.NDArray,
         the more flanking bases will be kept.
     :param padding: The number of bases that should be added back on each
         side of the trimmed motif.
-    :return: the start and stop indices of the trimmed motif
+    :return: the start and end indices of the trimmed motif
 
     Given a cwm and a threshold, give the slice coordinates that should be used
     to remove bases with low contribution. For example::
@@ -209,10 +209,10 @@ def cwmTrimPoints(cwm: npt.NDArray,
 
     and the returned indexes would be (3,16)
 
-    The returned start and stop coordinates are a tuple, so::
+    The returned start and end coordinates are a tuple, so::
 
-        start, stop = cwmTrimPoints(cwm, threshold)
-        newCwm = cwm[start:stop,:]
+        start, end = cwmTrimPoints(cwm, threshold)
+        newCwm = cwm[start:end,:]
 
     (the : in the second axis is because the cwm will have shape (length, NUM_BASES)
     """
@@ -224,11 +224,11 @@ def cwmTrimPoints(cwm: npt.NDArray,
     if startBase < 0:
         startBase = 0
 
-    stopBase = int(np.max(passingBases) + padding + 1)
-    if stopBase > cwm.shape[0] + 1:
-        stopBase = int(cwm.shape[0] + 1)
+    endBase = int(np.max(passingBases) + padding + 1)
+    if endBase > cwm.shape[0] + 1:
+        endBase = int(cwm.shape[0] + 1)
 
-    return (startBase, stopBase)
+    return (startBase, endBase)
 
 
 class Seqlet:
@@ -371,9 +371,9 @@ class Pattern:
     pssm: MOTIF_FLOAT_AR_T
     """The information content at each base in the motif."""
     cwmTrimLeftPoint: int
-    """When trimming the motif using cwmTrimPoints, where should you start and stop?"""
+    """When trimming the motif using cwmTrimPoints, where should you start and end?"""
     cwmTrimRightPoint: int
-    """When trimming the motif using cwmTrimPoints, where should you start and stop?"""
+    """When trimming the motif using cwmTrimPoints, where should you start and end?"""
     cwmTrim: MOTIF_FLOAT_AR_T
     """For quick reference, I store the trimmed cwm and pssm."""
     pssmTrim: MOTIF_FLOAT_AR_T

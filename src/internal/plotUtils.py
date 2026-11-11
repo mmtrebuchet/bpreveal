@@ -149,7 +149,7 @@ def getCoordinateTicks(start: int, end: int, numTicks: int,
         is the string labels that should be used at each tick.
 
     Given a start and end coordinate, return a list of ticks and tick labels that
-    1. include exactly the start and stop coordinates
+    1. include exactly the start and end coordinates
     2. Contain approximately numTicks positions and labels.
     3. Try to fall on easy multiples 1, 2, and 5 times powers of ten.
     4. Are formatted to reduce redundant label noise by omitting repeated initial digits.
@@ -826,11 +826,11 @@ def _buildColorMap(colorBlocks: list[tuple[int, int, COLOR_SPEC_T, COLOR_SPEC_T]
         -> list[tuple[int, int, mplcolors.LinearSegmentedColormap]]:
     """Build colormaps for special ranges of bases.
 
-    :param colorBlocks: A list of tuples of (start, stop, posColor, negColor)
+    :param colorBlocks: A list of tuples of (start, end, posColor, negColor)
     :param minValue: Values less than this will not be represented in the PISA graph.
         Their color is white.
     :param colorSpan: Values greater than this will be clipped to posColor (or negColor if negative)
-    :return: A list of blocks of (start, stop, colorMap).
+    :return: A list of blocks of (start, end, colorMap).
 
     Let's say you have a motif from bases 1234 to 1240, and you want it to be
     green (positive values) or purple (negative values). Your color block would

@@ -85,8 +85,8 @@ def _findNonN(inSeq: np.ndarray, chromName: str) -> list[pybedtools.Interval]:
     # the Poses are the actual indices where the start and end vectors are nonzero.
     endPoses = np.flatnonzero(ends)  # type: ignore
     startPoses = np.flatnonzero(starts)  # type: ignore
-    for startPos, stopPos in zip(startPoses, endPoses):
-        segments.append(pybedtools.Interval(chromName, startPos, stopPos + 1))
+    for startPos, endPos in zip(startPoses, endPoses):
+        segments.append(pybedtools.Interval(chromName, startPos, endPos + 1))
     return segments
 
 
@@ -205,7 +205,7 @@ def resize(interval: pybedtools.Interval, mode: str, width: int,
     mode is one of:
 
     * ``"none"``, meaning that no resizing is done. In that case, this function will
-      check that the interval obeys stop-start == width. If an interval
+      check that the interval obeys end-start == width. If an interval
       does not have the correct width, an assertion will fail.
     * ``"center"``, in which case the interval is resized around its center.
     * ``"start"``, in which case the start coordinate is preserved.

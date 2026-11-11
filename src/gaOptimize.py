@@ -67,7 +67,7 @@ GA_ANNOTATION_T: TypeAlias = tuple[tuple[int, int], str, str] \
 
 It contains:
 
-1. a pair of integers, giving the start and stop points of that annotation,
+1. a pair of integers, giving the start and end points of that annotation,
 2. a string giving its label,
 3. a string giving its color,
 4. (Optional) a float giving the bottom of its annotation box, and
@@ -835,12 +835,12 @@ def getCandidateCorruptorList(sequence: str, regions: list[tuple[int, int]] | No
     and the accented letters mean an insertion AFTER the position.
 
     regions, if provided, must be a list of tuples.
-    Each tuple contains two numbers, giving a start and stop location
+    Each tuple contains two numbers, giving a start and end location
     (left inclusive, right-exclusive, like python array slicing)
     of bases that are corruptor candidates. For example,
     ``regions=[(100,200), (250,300)]`` would return
     ``[(100, "ACG"), (101, "AGT"), ... (199, "CGT"), (250, "ACT"), ... (299,"ACG")]``
-    The start position in each region tuple must be less than the stop point,
+    The start position in each region tuple must be less than the end point,
     but this method will check for (and remove) overlapping regions.
     If allowDeletion is True, then the strings will contain 'd', and if
     allowInsertion is True, then the strings will contain 'ǍČǦŤ'.
@@ -1042,7 +1042,7 @@ def plotTraces(posTraces: list[tuple[PRED_AR_T, str, COLOR_SPEC_T]],
     :py:class:`ANNOTATION_T<bpreveal.internal.constants.ANNOTATION_T>`.
     Each tuple contains:
 
-        1. a pair of integers, giving the start and stop points of that annotation,
+        1. a pair of integers, giving the start and end points of that annotation,
         2. a string giving its label,
         3. a color-spec giving its color,
         4. a float giving the bottom of its annotation box, and

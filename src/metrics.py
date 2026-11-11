@@ -123,7 +123,7 @@ class Region:
         lsp = line.split()
         self.chrom = lsp[0]
         self.start = int(lsp[1])
-        self.stop = int(lsp[2])
+        self.end = int(lsp[2])
 
 
 class MetricsCalculator:
@@ -159,12 +159,12 @@ class MetricsCalculator:
         """
         referenceData = np.nan_to_num(self.referenceBw.values(regionReference.chrom,
                                                               regionReference.start,
-                                                              regionReference.stop))
+                                                              regionReference.end))
         if self.applyAbs:
             referenceData = np.abs(referenceData)
         predictedData = np.nan_to_num(self.predictedBw.values(regionPredicted.chrom,
                                                               regionPredicted.start,
-                                                              regionPredicted.stop))
+                                                              regionPredicted.end))
         if self.applyAbs:
             predictedData = np.abs(predictedData)
         if np.sum(referenceData) > 0 and np.sum(predictedData) > 0:

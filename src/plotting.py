@@ -178,7 +178,7 @@ things like motifs and genes.
         ``ACGTdǍČǦŤ``, or ``box``. ``indel`` or one of ``dǍČǦŤ`` create a wedge,
         ``snp`` or one of ``ACGT`` create a diamond. The default is ``box``.
         You can also specify ``trapezoid,up,<number>`` or ``trapezoid,down,<number>``.
-        When drawn, the trapezoid will have its thin end between ``start`` and ``stop``,
+        When drawn, the trapezoid will have its thin end between ``start`` and ``end``,
         but will bulge out by ``<number>`` bases on the other side. This is useful
         if your annotated features are small and the axis for your plot covers
         a large range. I like upward-facing (i.e., narrow end on top) trapezoids
@@ -869,7 +869,7 @@ def getCoordinateTicks(start: int, end: int, numTicks: int,
         is the string labels that should be used at each tick.
 
     Given a start and end coordinate, return a list of ticks and tick labels that
-    1. include exactly the start and stop coordinates
+    1. include exactly the start and end coordinates
     2. Contain approximately numTicks positions and labels.
     3. Try to fall on easy multiples 1, 2, and 5 times powers of ten.
     4. Are formatted to reduce redundant label noise by omitting repeated initial digits.
