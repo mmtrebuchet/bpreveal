@@ -3,7 +3,10 @@
 *Written with an AI tool (Claude Code) for use by Claude Code sessions in this repo; reviewed
 by Charles McAnany. Lives at `etc/CLAUDE_NOTES.md`. The first part was generated from the
 BPReveal manuscript (`paper.tex`, not in the repo); the rest from reading the source.
-Last synced with the code at `5846358` (530dev, 2026-11-11).*
+Last synced with the code at `87bf989` (530dev, 2026-11-12). That day's coverage/doc review
+corrected the sections on the solo/transformation/combined models, `linearRegression`, the
+adaptive-λ schedule, data generators, GA result layout, ISM, `coords_stop`, `shiftPisa` and
+the interpreter, and added gotchas 20-25.*
 
 Use this as a quick reference when working in this codebase. When it disagrees with the code,
 the code wins; fix the note. The `claude/` scratch directory that some sessions keep is **not**
@@ -23,7 +26,8 @@ A suite of command-line tools for training and interpreting BPNet-derived sequen
 - **Input:** one-hot encoded DNA, typical length ~3,000 bp
 - **Body:** initial conv layer → stack of dilated convolutions (exponentially increasing receptive field); input length covers the full receptive field (no zero-padding beyond the window)
 - **Output:** one "head" per dataset, each head has two outputs:
-  - **Profile:** logit vector (log-probabilities) over the output window, shape `(output_length, num_strands)`
+  - **Profile:** unnormalized logits over the output window, shape `(output_length, num_strands)`;
+    the probabilities are a softmax taken jointly over all positions *and* strands of the head
   - **Counts:** scalar = ln(total reads in window)
 - Supports multi-task (multiple heads) and multi-strand training simultaneously
 
@@ -261,8 +265,11 @@ Input(inputLength, 4)
         Add([dilated, skip])
   → per head:
         profile: Conv1D(numTasks, outputFilterWidth, padding=valid)  → output shape (outLen, numTasks)
-        counts:  GlobalAveragePooling1D() → Dense(1) → Reshape((1,))
+        counts:  GlobalAveragePooling1D() → Dense(1)                → output shape (1,), one per head
 ```
+(Several docstrings, `models.py:31-34, 75-78, 339-342` and `modelArchitectures.rst`, still give the
+profile as `(batch, tasks, length)` and the counts as per-task. Both are wrong; see the 2026-11-12
+doc review.)
 
 **Output ordering** (critical for any downstream code):
 ```
@@ -275,36 +282,51 @@ throughout `training.py`, `interpretFlat.py` (via `numHeads + headID` for counts
 
 ### transformationModel()
 
-Wraps a frozen `soloModel`. Each head gets either:
-- `"passthrough"` — Identity (no-op)
+Wraps a frozen `soloModel` (its layers are reused directly, not nested). The profile and
+counts outputs of each head are transformed separately. Each uses either:
+- `"passthrough"`: the solo output itself (no layer added);
 - `"simple"` with types `["linear" | "sigmoid" | "relu"]`:
-  - `"linear"`: `linearRegression` layer (Conv1D kernel=1, for SHAP compatibility)
+  - `"linear"`: `linearRegression` (y = m·x + b)
   - `"sigmoid"`: `linearRegression` → Sigmoid → `linearRegression`
   - `"relu"`: `linearRegression` → ReLU → `linearRegression`
 
-The transformation output is then clipped (the profile and counts outputs are
-transformed versions of the bias model's outputs).
+  Several types are applied **in parallel and summed** by an `Add` layer named
+  `regress_sum_<profile|logcounts>_<head>`. There is no clipping.
+
+**Open bug (gotcha 20):** with a single type there is no `Add`. The output layer is then
+`linearRegression`'s final Reshape, named `…_r2`, which the loss regexes don't match, so
+training crashes.
 
 ### combinedModel()
 
 Returns a **tuple**: `(combined_model, residual_model, readyBiasHeads)`
 
 - `residual_model` is the part that gets trained (the `combinedModel` wraps it)
-- Auto-cropdown: if `inputLength > soloModel.input_shape[1]`, a `Cropping1D` layer is
-  inserted before the bias model input
+- The third element, `readyBiasHeads`, is the list of the **bias (transformation) model's
+  output tensors**, not a model. The docstring says "the solo model", which is wrong.
+- Auto-cropdown (added in 3.2.0): a `Cropping1D((residualIn − biasIn)/2)` named
+  `auto_crop_input_tensor` is **always** inserted in front of the bias (transformation) model,
+  even when the crop is 0. The difference must be even and ≥ 0. The bias model sits nested
+  as a layer named `transformation_model`.
+- Profile: `Add` (`combined_add_profile_<head>`) of bias logits + residual logits.
 - Per head, `use-bias-counts`:
   - `True` → `CountsLogSumExp` layer adds bias logcounts + residual logcounts
-  - `False` → `Identity` layer (renamed so training metrics match solo naming)
+  - `False` → `Identity` layer named `combined_logcounts_<head>` around the residual counts
+    (renamed so no "solo" loss component appears in a combined model)
+- Verified numerically in `test/unit/training/test_bias_workflow.py`: combined = transformation
+  (centre crop) + residual, and counts = logaddexp.
 
 ### SHAP-compatibility layers (`src/layers.py`)
 
-**`linearRegression(**kwargs)`** — factory function:
+**`linearRegression(**kwargs)`** — factory function (only `name` is read from kwargs):
 ```python
-Reshape((seqLen, 1, numTasks))
-→ Conv1D(1, kernel_size=1, kernel_initializer="Ones")  # acts as y = m*x+b
-→ Reshape((seqLen, numTasks))
+Reshape((-1, 1), name=f"{name}_r1")          # flatten every position and task
+→ Conv1D(1, kernel_size=1, kernel_initializer="Ones", name=f"{name}_conv")  # y = m*x + b
+→ Reshape(inputs.shape[1:], name=f"{name}_r2")
 ```
-Dense breaks SHAP backprop; Conv1D with kernel_size=1 has identical semantics and is safe.
+So there is **one scalar slope and one scalar offset**, shared over all positions and tasks.
+Dense breaks SHAP backprop; Conv1D with kernel_size=1 has identical semantics and is safe. The
+docstring example calls it `LinearRegression`, which doesn't exist.
 
 **`CountsLogSumExp(Layer)`** — registered as `@keras.saving.register_keras_serializable(package="bpreveal", name="CountsLogSumExp")`:
 - Computes `log(exp(a) + exp(b))` using float64 intermediates
@@ -350,9 +372,17 @@ loss_weights = [profile_weight_i] * N + [1.0] * N
 ### `trainWithGenerators()` (`src/training.py`)
 
 - Reads `"train-data"` and `"val-data"` from config (HDF5 paths)
-- Creates `H5BatchGenerators`; calls `addMeanCounts()` on them to initialize λ
+- Creates the train, then the val `H5BatchGenerator`. **Each constructor** calls
+  `addMeanCounts()`, which writes `INTERNAL_mean-counts` into the shared `heads` dicts. The
+  val generator is built second, so its value wins and λ₀ uses the *validation* ĉ (open
+  question, 2026-11-12).
 - Calls `trainModel()` internally
-- Saves history to `output-prefix + ".history.json"`, including λHistory
+- Saves history to `output-prefix + ".history.json"`, including λHistory (key
+  `counts-loss-weight`, per head: the λ used *during* each epoch)
+- Also written: `<prefix>.checkpoint.keras` (ModelCheckpoint). `EarlyStopping` has
+  `restore_best_weights=True`, so the saved model holds the best-validation epoch's weights.
+  `ReduceLROnPlateau` uses factor 0.5. `trainCombinedModel` saves
+  `<prefix>_combined.keras` and `<prefix>_residual.keras`.
 
 ### Callbacks order (`src/callbacks.py`)
 
@@ -367,14 +397,29 @@ loss_weights = [profile_weight_i] * N + [1.0] * N
 **`FixLossCallback`**: Keras 3.0 divergence — Keras computes total loss differently from the
 weighted sum of components. This callback overwrites the logged `loss` by summing regex-matched
 component metrics: `.*profile_{headName}_multinomial_nll` and
-`.*logcounts_{headName}_reweightable_mse`.
+`.*logcounts_{headName}_reweightable_mse`. It also **multiplies each profile metric by
+`profile-loss-weight` in place**. Keras appends its History callback last, so history.json,
+makeLossPlots and showTrainingProgress all see the *weighted* profile loss. The counts metric
+is already λ·MSE (`weightedMse`), so it is weighted too. The output layer names must match
+these regexes, which is what breaks single-type transformations (gotcha 20).
 
-**`ApplyAdaptiveCountsLoss`**: 
+**`ApplyAdaptiveCountsLoss`** (pinned by `test/unit/training/test_bias_workflow.py`):
 - `aggression = 0.3`
-- Initial λ: `mean_counts * target * 37.0` (the 37.0 is empirical)
-- Update formula: `λ₁ = t*p / (c*(1−t))` where t=target fraction, p=profile loss, c=counts loss
-- Clamp: 2× per epoch after epoch 1; 10× at epoch 0→1
-- Resets `EarlyStopping`, `ReduceLROnPlateau`, and `ModelCheckpoint` best values on λ change
+- Initial λ (in `on_train_begin`, only for heads with `counts-loss-frac-target` and no
+  `counts-loss-weight`): `ĉ * target * 37.0`. ĉ is the mean total counts per region over the
+  output window (jitter trimmed), summed over tasks; the 37.0 is empirical. With
+  `max-jitter: 0` ĉ is 0: see gotcha 21.
+- Losses used at epoch E: the **validation** p and c at E = 0, the **training** ones after.
+  p is weighted (see above), and c_raw = c/λ_E.
+- corrected λ = `t·p / (c_raw·(1−t))`. For E ≤ 1 λ jumps to it (no damping); for E ≥ 2
+  λ' = 0.7·λ_E + 0.3·corrected.
+- Clamp the ratio λ'/λ_E to **10× for E ≤ 1** and **2× for E ≥ 2**.
+- `resetCallbacks()` runs every epoch. It rewrites EarlyStopping/ReduceLROnPlateau/Checkpoint
+  `best` to the record epoch's val loss recomputed with the new λ.
+- `doc/text/countsLossReweighting.rst` and the class docstring still describe this
+  incompletely: no "no damping early", 10× vs 2× reversed.
+- In practice λ chases a moving counts loss and needn't converge to the target in ~10 epochs
+  (measured on yeast MNase: the share oscillates 0.02-0.10 around a 0.10 target).
 
 **`DisplayCallback`**: Outputs training progress in `∬row∬col∬window∬text` format for
 `showTrainingProgress`. Window codes: `"E"`=epoch, `"B"`=batch, `"BH"`=batch header,
@@ -390,11 +435,17 @@ component metrics: `.*profile_{headName}_multinomial_nll` and
   - `"sequence"`: shape `(numRegions, inputLength+2*jitter, 4)`, dtype `ONEHOT_T` (uint8)
   - `"head_i"`: shape `(numRegions, outputLength+2*jitter, numTasks)`, dtype `PRED_T` (float32)
   - `"metadata"` group with bpreveal_version, created_date, config
-- Uses `libslide.slide()` / `libslide.slideChar()` for efficient jitter sliding (compiled Fortran via f2py)
+- Uses `libslide.slide()` / `libslide.slideChar()` for efficient jitter sliding (C,
+  compiled through f2py). Each row is `dest[rowIndexes[row]] = source[row, col:col+destWidth]`,
+  so the *window starts at the left of the row plus the jitter offset*, and there is **no
+  bounds check** (gotcha 22).
 - Jitter: random offset drawn at each sample, seed=1234
 - Shuffles region order each epoch
 - Counts computed on-the-fly: `np.log(np.sum(profileValues, axis=(1,2)))`
-- `addMeanCounts()`: stores `"INTERNAL_mean-counts"` per head, used by `ApplyAdaptiveCountsLoss`
+- `addMeanCounts()`: stores `"INTERNAL_mean-counts"` per head, used by `ApplyAdaptiveCountsLoss`.
+  It slices `[:, maxJitter:-maxJitter, :]`, which is empty when the jitter is 0 (gotcha 21).
+- The constructor never checks that the h5 widths equal `input-length + 2·max-jitter` /
+  `output-length + 2·max-jitter` (gotcha 22).
 
 ---
 
@@ -410,9 +461,11 @@ metadata/
 ```
 Chunks: `(128, seqLen, 4)` and `(128, outLen+2j, tasks)`, compression=gzip.
 
-Reverse-complement augmentation: if `reverse-complement=True`, dataset is doubled (revcomp
-appended). `revcomp-task-order`: list like `[1,0]` for 2-task heads, or `"auto"` (auto=`[0]`
-for 1-task, `[1,0]` for 2-task, error for >2).
+Reverse-complement augmentation: if `reverse-complement=True`, the dataset is doubled and
+**interleaved**: row 2i is region i forward, row 2i+1 its reverse complement. So 64 regions
+already reach the 128-row chunk floor (gotcha 14). `revcomp-task-order`: list like `[1,0]` for
+2-task heads, or `"auto"` (auto=`[0]` for 1-task, `[1,0]` for 2-task, error for >2). The
+schema doesn't enforce the documented rule (required when true, error when false).
 
 Input sequence padding formula: `padding = (inputLength + 2*jitter − outputLength) // 2`
 
@@ -452,8 +505,13 @@ all-empty descriptions gave `length=0`, which crashed `done()`.
 Rows sharing a name are concatenated before shearing in `loadPisa`, so a name used for two
 non-adjacent bed regions gives a meaningless shear (documented: names should be distinct).
 `makePisaFigure`/`plotting` exposes this as `"pisa": {"h5-name": ..., "description": ...}`.
-`tools/shiftPisa` copies every non-`shap` dataset from the first file and (since `7adb85c`)
-asserts it is identical in all the others, `descriptions` included.
+`tools/shiftPisa` copies a **fixed list** of datasets from the first file. The list names
+`description_index`, `head_id` and `task_id`, which current savers don't write, and leaves out
+`metadata`, so the output has no metadata. Since `7adb85c` it asserts the copied datasets are
+identical in all inputs, `descriptions` included. It shifts and averages `shap`,
+`input_predictions` and `shuffle_predictions`, and masks rows near coordinate or chromosome
+discontinuities. Without coords it doesn't mask the run-off edge rows (open bug), and a shift
+of 0 crashes.
 
 **Coordinate dataset naming** (5.3.0, `c8a7837`). The last base of a region is called the
 **end** throughout the repo. `predictUtils.addCoordsInfo` writes `coords_end` and adds
@@ -463,8 +521,8 @@ for pre-5.3.0 prediction files, as `predictToBigwig.buildRegionList` does.
 
 | File | Datasets |
 |---|---|
-| `makePredictions` output | `coords_chrom`, `coords_start`, `coords_end` (+ `coords_stop` link; pre-5.3.0 files: `coords_stop` only) |
-| `interpretFlat` output | `coords_chrom`, `coords_start`, `coords_end` (+ `coords_stop` link since 5.3.0) |
+| `makePredictions` output | `coords_chrom`, `coords_start`, `coords_end` (+ `coords_stop` link; pre-5.3.0 files: `coords_stop` only). Pinned in `test/unit/predictToBigwig/test_predict_to_bigwig.py`. |
+| `interpretFlat` output | `coords_chrom`, `coords_start`, `coords_end`. The `coords_stop` link is added **only for fasta + `coordinates`** (via `addCoordsInfo`). Bed-mode files get none from `FlatH5Saver`, although the 5.3.0 changelog says both files have both (open, 2026-11-12). |
 | `interpretPisa` output | `coords_chrom`, **`coords_base`** (one base per row; unchanged) |
 
 ### Flat interpretation output (interpretFlat output)
@@ -476,6 +534,12 @@ descriptions        (numSamples,)  fixed-length UTF-8, gzip [5.3.0; bed names or
 # (no description_index; only the unreleased e887f1c had one)
 # if BED input (or fasta + "coordinates" config section, filled in after the run):
 coords_chrom, coords_start, coords_end, chrom_names, chrom_sizes
+# coords_start = the INPUT window start (bed start - (in-out)//2); coords_end is EXCLUSIVE
+# (= coords_start + input-length), although the docstring says "last base".
+# coords_stop link: fasta + "coordinates" only (see table above).
+# A "coordinates" bed is copied verbatim, so it must hold INPUT-length regions (one per fasta
+# record, in order), or shapToBigwig output is shifted. makePredictions' "coordinates" bed
+# must hold OUTPUT-length regions. Neither tool documents this.
 metadata/
     bpreveal_version, created_date, config
 ```
@@ -553,9 +617,13 @@ op_handlers["StopGradient"] = passthrough    # for the profile metric StopGradLa
 **`custom_record_gradient`**: overrides `_record_gradient` to handle `ResourceGather` ops
 (temporarily lies about dtype from int32→float32 to prevent pruning from gradient graph).
 
-**`ISMDeepExplainer`**: sliding-window in-silico mutation. `shuffleLength` must be odd.
-Score convention: `diffref = reference − mutated` (positive = base contributes to output).
-Returns zeros at positions where the shuffler returned nothing.
+**`ISMDeepExplainer`**: sliding-window in-silico mutation. `shuffleLength` (the
+`kmerSize` passed to `InterpRunner`) must be odd. The shuffler gets the window centred on each
+position plus that position. The score is `reference − mean(mutants)`, placed on the reference
+base (other bases 0). It is **NaN** (all four bases) wherever the shuffler returned nothing,
+and always for the first and last `shuffleLength//2` positions. With a shuffler that returns
+the 3 alternative bases, it equals brute-force saturation mutagenesis, pinned in
+`test/unit/interpretUtils/test_ism_backend.py`.
 
 **`TFDeepExplainer.execute_with_overridden_gradients`**: hacks into `tf_ops.gradient_registry`
 to redirect op gradient handlers. Restores originals in a `finally` block. This is the hack
@@ -566,9 +634,11 @@ that makes SHAP work with TF — there is no public API for this.
 ## Config JSON Format (from `src/schema.py`)
 
 All config files are parsed by `interpreter.evalFile()`, which is a Python-subset evaluator
-(supports arithmetic, lambdas, list/dict comprehensions, builtins: exp, log, sqrt, abs, min,
-max, sum, len, range; constants: e, pi, true, false, null). This means config files can
-contain expressions like `{"learning-rate": exp(-5)}`.
+(supports arithmetic, lambdas, list/dict comprehensions, builtins: exp, log, sqrt, abs, any,
+all, min, max, sum, len, range; constants: e, pi, true, false, null). This means config files
+can contain expressions like `{"learning-rate": exp(-5)}`. See the Internal Interpreter section
+for its quirks. Exception: `addNoise` reads its config with plain `json.load` and never
+validates it.
 
 ### trainSoloModel required fields
 ```json
@@ -621,7 +691,11 @@ soloModel/transformationModel heads (only allowed in combinedModel).
 ```
 `receptiveField = input-length − output-length [+1 if correct-receptive-field]`
 This off-by-one fix was introduced in 5.0.0 and is the default. Old analyses used
-`correct-receptive-field: false`.
+`correct-receptive-field: false`. Also required: `model-file`. The code reads it
+unconditionally, but it is **missing from both the interpretPisa and interpretFlat schemas**,
+so a config without it validates. `kmer-size` and `correct-receptive-field` are optional.
+`kmer-size` 1 uses a numpy permutation (the same permutation for every query, seed 355687);
+`kmer-size` > 1 uses ushuffle (gotcha 24 for inputs containing N).
 
 ### interpretFlat required fields
 ```json
@@ -643,10 +717,23 @@ This off-by-one fix was introduced in 5.0.0 and is the default. Old analyses use
              "min-counts": N or "min-quantile": 0-1}],
   "splits": {...},  // train-chroms/val-chroms/test-chroms or train-regions/val-regions/test-regions
   "genome": "...", "output-length": N, "input-length": N, "max-jitter": N,
-  "remove-overlaps": bool, "overlap-max-distance": N,
+  "remove-overlaps": bool, "overlap-max-distance": N,   // distance only (and required) when true
+  "resize-mode": "center"|"start"|"none",                // required by the code, not by the schema
+  "output-prefix": "..."  // OR output-train/-val/-test AND the undocumented output-all
+                          //    (+ optional output-reject)
   "verbosity": "INFO"
 }
 ```
+prepareBed details (2026-11-12):
+- Quantiles are computed per split.
+- A head's bigwigs are summed before the cutoffs, and rejection by any head drops the region.
+- `resize-mode "start"` anchors the *input + jitter* window at the bed start, so the output
+  window lands (in−out)/2 + jitter downstream.
+- `"none"` requires regions exactly `input-length + 2·max-jitter` wide.
+- **Open bug:** `remove-overlaps` compares each region only with the first region of its
+  "pile", so kept regions can still overlap.
+- An empty split crashes when a head filters on counts.
+- `track`/`browser` lines crash it.
 
 ### prepareTrainingData required fields
 ```json
@@ -714,6 +801,19 @@ Constants: `e`, `pi`, `true`, `false`, `null` (JSON-compatible aliases)
 ```
 Once a default is a lambda, you cannot override other defaults in that call.
 
+Quirks (checked 2026-11-12; pinned or avoided in `test/unit/interpreter/test_interpreter.py`):
+- **Supported but undocumented:** `%` and `//` (not in the BNF), `in`/`not in`, and comments.
+  `+` works only on numbers and strings: `[1]+[2]` fails with a bare AssertionError.
+- **Attribute access:** only `str.format`. However, format fields such as
+  `'{0.__globals__…}'.format(...)` get past that restriction and can read the process
+  environment (open, low; no code execution was found).
+- **Keyword arguments are silently dropped**, and extra positional arguments are ignored:
+  `max(x, key=f)` ignores `key`. (Open.)
+- **`and`/`or` return True/False, not an operand:** `null or 5` → True. (Open.)
+- **Not exactly a JSON superset:** JSON's `\/` escape stays a backslash plus slash.
+- **Asserts as type checks:** they vanish under `python -O`.
+- **Rendering bug:** `doc/build.py` renders `<=` as `<` in the generated interpreter grammar.
+
 ---
 
 ## Genetic Algorithm (`src/gaOptimize.py`)
@@ -748,7 +848,21 @@ Constants: `IN_A = "Ǎ"`, `IN_C = "Č"`, `IN_G = "Ǧ"`, `IN_T = "Ť"`, `IN_R = "
 
 `CANDIDATE_CORRUPTOR_T = tuple[int, str]` where str contains all allowed mutations at that locus.
 
-`GA_RESULT_T = list[tuple[logits, logcounts]]` — one entry per head.
+`GA_RESULT_T` is *documented* as `list[tuple[logits, logcounts]]`, one entry per head, but that
+is **wrong**. What the fitness function actually receives (and what `Organism.profile` holds)
+is the flat list from `BatchPredictor.getOutput()[0]`:
+`[logits_head0, …, logits_headN-1, logcounts_head0, …, logcounts_headN-1]`. `doc/demos/runGa.py`
+correctly uses `preds[4]` for the first logcounts of a 4-head model.
+
+`Population` runtime (pinned in `test/unit/gaOptimize/test_ga_population.py`):
+- `runCalculation` re-predicts every organism (survivors included) and sorts by ascending
+  score, so the best organism is last.
+- `nextGeneration` keeps `organisms[-numSurvivingParents:]` and fills the rest by mixing and
+  mutation (a set, so no duplicates).
+- **Open bug:** `numSurvivingParents=0` keeps the whole population (`[-0:]`), so the GA never
+  changes.
+- Survivors keep their old profile and score until re-predicted.
+- `getSequence` with SNP-only corruptors equals writing the letters into the sequence.
 
 ---
 
@@ -819,7 +933,7 @@ pushes every Query to **all** inQueues. Multiple batchers on the same metric sha
 
 7. **Auto-cropdown**: if the residual model has larger inputLength than the solo model,
    a Cropping1D is inserted. The solo model does NOT need to have the same inputLength.
-   Implemented in 3.0.0 by Melanie Weilert.
+   Implemented in 3.2.0 (not 3.0.0) by Melanie Weilert; see the changelog.
 
 8. **Config files are not plain JSON**: they are parsed by `interpreter.evalFile()`, which
    supports Python expressions. Do not use `json.load()` to parse them.
@@ -900,6 +1014,53 @@ pushes every Query to **all** inQueues. Multiple batchers on the same metric sha
     - Cautions: don't push error markers into a Queue whose lock a dead process may hold.
       Don't swap Queues for raw Pipes, because the 64 KiB pipe buffer changes backpressure.
 
+Gotchas 20-25 are open bugs found in the 2026-11-12 review, all confirmed with real data.
+Following Charles's rule, none is pinned by a test until it is fixed. The test modules that
+had to work around one say so in their docstrings.
+
+20. **A single-type `"simple"` transformation can't be trained.** With `"types": ["linear"]`
+    (or any one type) the output layer is `linearRegression`'s Reshape `…_r2`. The loss-name
+    regexes in `FixLossCallback` and `ApplyAdaptiveCountsLoss.getLosses` then fail, so
+    `trainTransformationModel` raises "The loss didn't match any regex" at the end of epoch 0.
+    Two or more types work, through the `regress_sum_*` Add, which is what every demo uses.
+    Present since `b3f82c0` (2024-07).
+
+21. **`max-jitter: 0` + `counts-loss-frac-target` without `counts-loss-weight` trains to NaN.**
+    `addMeanCounts` slices `[:, 0:-0]`, which is empty, so ĉ = 0 and λ₀ = 0. Then
+    `countsLoss/λ` is 0/0, λ and the loss are NaN from epoch 1, and the tool still exits 0.
+
+22. **`H5BatchGenerator` never checks the h5 widths.** If the config's `max-jitter` is larger
+    than the data's, libslide reads into the next region's row (and past the array for the last
+    rows). If the config's `input-length` is smaller than the data was built for, the window is
+    taken from the left of the row, so sequence and profile are misaligned by Δ/2. Neither case
+    raises an error. (A smaller jitter than the data's is harmless.)
+
+23. **`plotPisaGraph` silently draws the wrong data when the output slice passes the window
+    edge.** In graphs the window is widened by Δ = output − input on each side. Once it starts
+    below 0, the negative index wraps, so the wrong part of the matrix is drawn, or almost
+    nothing. `plotPisa` warns in the same situation. The docs' advice to make the output slice
+    ~200 wider triggers it unless the PISA window is at least input-slice + 400 bp.
+    `test_make_pisa_figure` uses 200/240 on a 300-bp window for this reason.
+
+24. **ushuffle corrupts one-hot sequences containing N.** An N row packs to byte 0, and
+    `libushuffle.c` uses `strncpy`/`strncmp` on the packed data. At k=1, everything after the
+    first N becomes N; at k=4, k-mer counts aren't preserved. interpretFlat/interpretPisa use
+    numpy for kmer-size 1, so they are affected for kmer-size ≥ 4 on inputs containing N
+    (common in mm10/hg38).
+
+25. **`tools/lossWeights` counts λ twice.** The logged counts loss is already λ·MSE, so
+    `--prev-weight` scaling is wrong and `newWeight` is λ× too small. The pip entry point is
+    also `main` (3 arguments), so it crashes; `bin/lossWeights` works.
+
+Other notable open bugs from that review:
+- interpretFlat with only `counts-h5` raises `KeyError: 'profile-h5'`.
+- `makePisaFigure` never writes `output-pdf`.
+- metrics prints all-zero quantiles for fewer than 5 regions.
+- makePredictions crashes on a fasta with blank lines between records.
+- The interpretPisa deprecated-name warning never fires.
+- shiftPisa and shiftBigwigs crash on a shift of 0.
+- filterProc always exits 0.
+
 ---
 
 ## Multiprocessing Architecture (Detailed)
@@ -961,7 +1122,9 @@ Used by PISA and flat interpretation (`interpretPisa.py`, `interpretFlat.py`).
 
 ### System 2: ThreadedBatchPredictor (`src/utils.py`)
 
-Used by `makePredictions.py`, `gaOptimize.py`, and `easyPredict()`.
+Used by `makePredictions.py` and `easyPredict()`. `gaOptimize.Population` uses whatever
+predictor the caller passes. `runGa.py` and `test_ga_population` pass a plain
+`BatchPredictor`.
 
 **Topology:**
 ```
@@ -1298,7 +1461,8 @@ Charles confirmed that float32 tolerance (not bit-for-bit) is acceptable for "sa
 
 # Test Suite (`test/unit`)
 
-*Built 2026-07 to 2026-11 with Claude Code; committed in `5846358`.*
+*Built 2026-07 to 2026-11 with Claude Code; committed in `5846358`. Extended on 2026-11-12 by a
+coverage review (23 new modules, 195 tests; not yet committed at the time of writing).*
 
 ## Running
 
@@ -1307,10 +1471,19 @@ python -m unittest discover -s test/unit        # from the repo root; whole suit
 python -m unittest -v models.test_model_predictions   # from test/unit; one module
 ```
 
-On an RTX 3090 Ti, the full suite (236 tests) takes about 140 s. The expected result is
-`OK (expected failures=1)`. The one expected failure is gotcha 16, the fork start method in
-`utils/test_easy_functions.py`. Uses **`unittest`, not pytest.** The `bpreveal-312test` env
-is the one Charles uses for this suite.
+As of 2026-11-12 the full suite has **431 tests**. Under coverage.py it took 613 s on an RTX
+3090 Ti; the plain run time was not measured then (the 236-test suite took about 140 s). The
+expected result is `OK (expected failures=1)`. The one expected failure is gotcha 16, the fork
+start method in `utils/test_easy_functions.py`. Uses **`unittest`, not pytest.** The
+`bpreveal-312test` env is the one Charles uses for this suite.
+
+Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% after
+(like for like). Still untested:
+- the motif tools (motifScan, motifSeqletCutoffs, motifAddQuantiles, most of motifUtils), which
+  wait for a MoDISco file that matches a demo model;
+- `showTrainingProgress` (a curses TUI);
+- `showModel` (deprecated);
+- the MoDISco/GUI parts of `plotting`.
 
 ## Structure
 
@@ -1339,8 +1512,29 @@ is the one Charles uses for this suite.
   `models.test_old_model_format` (~20.6 GB), and `models.test_model_predictions` (~550 MB).
   `easy_functions`, `multiproc` and `pipeline_smoke` use it only in children.
   `test_multiproc`'s driver spawns its batchers.
-- **Data:** fixtures live in `demoData/`: `sacCer3.fa`, `mnase_midpoint.bw`, `abf1.bed`,
-  models, the oskn demo, the 5.2.2 PISA files and `generatorTest/`. The reference `.npz`
+- **Modules added 2026-11-12** (from code reading, not probed):
+  - **Run `bin/` tools as subprocesses, then load TF in-process after them:**
+    `training.test_bias_workflow`, `interpretFlat.test_interpret_flat`,
+    `makePredictions.test_multihead_fasta`. They call `setMemoryGrowth()` first.
+  - **Run an `InterpRunner` first, then TF in-process:** `interpretUtils.test_ism_backend`.
+    Order matters: the runner refuses to start once TF is loaded.
+  - **TF in-process only:** `gaOptimize.test_ga_population` (BatchPredictor).
+  - **Subprocess tools only:** `predictToBigwig.test_predict_to_bigwig` and
+    `plotting.test_make_pisa_figure`.
+  - **CPU-only:** `prepareBed`, `metrics`, `interpreter`, `bedUtils.test_bedutils_extra`,
+    `tools/*`, `lengthCalc`, `checkJson`, `ushuffle`.
+- **Figures for review:** `plotting/test_make_pisa_figure.py` saves stamped copies of its
+  figures to `$BPREVEAL_TEST_FIGURE_DIR` when that is set (default: nothing kept). Add this hook
+  to any future figure-producing test.
+- **Tests and known bugs:** tests in `test/unit` must pass. A test that has to steer around a
+  known bug says so in its docstring (gotchas 20-25 and the list after them). Don't add
+  `expectedFailure` tests for them (Charles, 2026-11-12).
+- **Data:** fixtures live in `demoData/`: `sacCer3.fa`, `mnase_midpoint.bw`,
+  `data/mnase_{3,5}.bw` (fragment ends; the two tasks of the demo models), `data/pho4_{pos,neg}.bw`,
+  `abf1.bed` (656 Abf1 motif hits, BED6 with score), models, the oskn demo, the 5.2.2 PISA files
+  (no coordinates. `tools/test_shiftPisa.py` locates their first 400 rows as consecutive chrII
+  bases by searching sacCer3; the rest was not checked) and `generatorTest/`. Most 2026-11-12
+  model tests use `models/joint_0.75_residual.keras` (input 3092, output 1000, 1 head × 2 tasks). The reference `.npz`
   snapshots are committed in `test/unit/models/`. Regenerate them with
   `makeReferencePredictions.py` or `makeOldModelReference.py`, and only after showing the
   new outputs are correct by other means. demoData has no mm10/dm6 fasta, so the
@@ -1373,8 +1567,10 @@ is the one Charles uses for this suite.
 - Gotcha 19 (a dead batcher makes the tool exit 0) is not pinned by a test. That's
   deliberate: the test is to be written with the fix, and will cost ~60 s per run.
 - `test_pipeline_smoke.test_predictions_structure` still asserts `coords_stop`, and its
-  docstring describes the pre-`c8a7837` naming. It passes through the hardlink but doesn't
-  pin `coords_end`.
+  docstring describes the pre-`c8a7837` naming. (`coords_end` and the hardlink are now pinned
+  in `predictToBigwig/test_predict_to_bigwig.py`.)
+- The bugs in gotchas 20-25 and the list after them are deliberately not pinned; their
+  regression tests come with the fixes.
 - Killing only the runner PID orphans module subprocesses. Ctrl-C is fine.
 - `utils/test_easy_functions.py`'s timeout kills only its worker, not that worker's batchers.
 - `predictUtils.addGenomeInfo`'s uint64 path is not covered.
