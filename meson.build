@@ -37,12 +37,15 @@ custom_target('libslide',
   env: {'CFLAGS': '-fopenmp -fexpensive-optimizations -ffast-math -Ofast'}
 )
 
+# libushuffle is Fortran (changed with an AI tool, Claude Code, Claude Opus 5.5, 2026-11-17; it was C + .pyf).
+# f2py reads the signatures from the .f90 itself. 'only:' limits wrapping to the three
+# entry points; without it, f2py also tries to wrap the internal module and fails.
 custom_target('libushuffle',
   output: 'libushuffle' + ext_suffix,
-  input: ['src/internal/libushuffle.c', 'src/internal/libushuffle.pyf'],
-  command: [f2py, '-c', '@INPUT@', '-m', 'libushuffle', '--quiet'],
+  input: ['src/internal/libushuffle.f90'],
+  command: [f2py, '-c', '@INPUT@', '-m', 'libushuffle',
+            'only:', 'shufflestr', 'shuffleohe', 'xoshirodraws', ':', '--quiet'],
   install: true,
   install_dir: internal_install_dir,
-  env: {'CFLAGS': '-fopenmp -fexpensive-optimizations -ffast-math -Ofast'}
 )
 

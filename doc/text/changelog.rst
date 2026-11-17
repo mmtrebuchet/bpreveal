@@ -48,13 +48,15 @@ BUG FIXES:
     * Removed a lingering fromstring call that broke bedUtils.
     * The :py:mod:`tools.slurm<bpreveal.tools.slurm>` module now adds execute
       permissions to generated shell scripts.
+    * kmer-preserving shuffles now work correctly if your OHE sequence includes all-zero
+      bases (i.e., Ns).
 
 
 CONTRIBUTORS:
     * Melanie suggested the ability to use multiple entries in a single bed with ``interpretPisa``.
     * Charles did the coding.
     * Claude provided some assistance and chased down some difficulties in the
-      interpretUtils refactor.
+      interpretUtils refactor. It also rewrote the ushuffle module in Fortran.
 
 BPReveal 5.2.x
 ^^^^^^^^^^^^^^
