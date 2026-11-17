@@ -337,6 +337,14 @@ def removeOverlaps(config: dict, regions: pybedtools.BedTool,
 
     Takes in the list of regions, resizes each to the minimum size, and if there are overlaps,
     randomly chooses one of the overlapping regions.
+
+    .. note::
+        This algorithm gets funny if given a long stretch of overlapping regions
+        where the first region doesn't touch the last one. It is designed for cases where
+        multiple regions are called basically on top of each other, as might happen
+        from multiple runs of peak calling on similar datasets.
+        When given long patches of regions in stretto, it will include some regions
+        in the middle that may have some overlaps left.
     """
     # Resize the regions down to the minimum size.
     resizedRegions = regions.each(resize,
@@ -653,7 +661,10 @@ def prepareBed(config: dict) -> None:
         outputTrainFname = config["output-train"]
         outputValFname = config["output-val"]
         outputTestFname = config["output-test"]
-        outputAllFname = config["output-all"]
+        if "output-all" in config:
+            outputAllFname = config["output-all"]
+        else:
+            outputAllFname = False
         if "output-reject" in config:
             outputRejectFname = config["output-reject"]
         else:
@@ -673,8 +684,9 @@ def prepareBed(config: dict) -> None:
     validTrain.saveas(outputTrainFname)
     validVal.saveas(outputValFname)
     validTest.saveas(outputTestFname)
-    validAll = sortBed(validTrain.cat(validVal, postmerge=False).cat(validTest, postmerge=False))
-    validAll.saveas(outputAllFname)
+    if outputAllFname:
+        validAll = sortBed(validTrain.cat(validVal, postmerge=False).cat(validTest, postmerge=False))
+        validAll.saveas(outputAllFname)
     if outputRejectFname:
         allRejects = rejectRegions\
             .cat(rejectTrain, postmerge=False)\

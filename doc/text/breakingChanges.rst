@@ -52,6 +52,8 @@ When BPReveal 6.0.0 is released, the following breaking changes will occur:
 9. :py:mod:`prepareBed<bpreveal.prepareBed>` will no longer accept a list of
    bigwigs without head information. The program currently spits out warnings
    when you do this, and these will become an error.
+10. :py:mod:`lossWeights<bpreveal.tools.lossWeights>` will be removed. It is not needed
+    now that we have adaptive loss weights, and it is buggy as of the Keras 3.0 update.
 
 
 BPReveal 5.x

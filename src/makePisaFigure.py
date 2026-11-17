@@ -83,8 +83,8 @@ def makePisaFigure(cfg: dict) -> None:
     if "output-png" in cfg:
         fig.savefig(cfg["output-png"], dpi=dpi, transparent=transparent,
                     metadata=metadata)
-    if "output-png" in cfg:
-        fig.savefig(cfg["output-png"], dpi=dpi, transparent=transparent,
+    if "output-pdf" in cfg:
+        fig.savefig(cfg["output-pdf"], dpi=dpi, transparent=transparent,
                     metadata=metadata)
     Δt = time.perf_counter() - startTime
     logUtils.info(f"Figure generation complete in {Δt}.")

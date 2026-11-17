@@ -416,6 +416,7 @@ def plotPisaGraph(config: dict, fig: matplotlib.figure.Figure, validate: bool = 
 
     logUtils.debug("Axes set. Drawing graph.")
     Δ = coords["output-slice-width"] - coords["input-slice-width"]
+    assert sliceStart - Δ >= 0, "Cannot slice beyond the edge of PISA data."
     shearMat = cfg["pisa"]["values"][sliceStart - Δ:sliceEnd + Δ,
                                      sliceStart - Δ:sliceEnd + Δ]
     pisaCax = pu.addPisaGraph(similarityMat=shearMat,

@@ -70,7 +70,10 @@ class H5BatchGenerator(keras.utils.Sequence):
         λ = f * ĉ
         """
         for i, head in enumerate(self.headList):
-            sumCounts = np.sum(self.fullData[i][:, self.maxJitter:-self.maxJitter, :])
+            if self.maxJitter > 0:
+                sumCounts = np.sum(self.fullData[i][:, self.maxJitter:-self.maxJitter, :])
+            else:
+                sumCounts = np.sum(self.fullData[i])
             mean = sumCounts / self.numRegions
             head["INTERNAL_mean-counts"] = mean
             logUtils.debug(f"For head {head["head-name"]}, mean counts is {mean}")

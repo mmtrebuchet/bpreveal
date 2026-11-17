@@ -189,12 +189,9 @@ def _buildSimpleTransformationModel(architectureSpecification: dict,
                 activationLayers.append(outputLinear)
             case _:
                 raise ValueError(f"The simple layer type you gave ({layerType}) is not supported")
-    if len(activationLayers) > 1:
-        sumLayer = klayers.Add(
-                name=f"regress_sum_{headName}")\
-            (activationLayers)  # noqa
-    else:
-        sumLayer = activationLayers[0]
+    sumLayer = klayers.Add(
+            name=f"regress_sum_{headName}")\
+        (activationLayers)  # noqa
     return sumLayer
 
 

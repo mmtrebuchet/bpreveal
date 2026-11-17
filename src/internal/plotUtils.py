@@ -388,7 +388,7 @@ def buildConfig(oldConfig: dict) -> dict:  # pylint: disable=too-many-branches
             oldCoords["genome-window-start"],
             oldCoords["genome-window-chrom"],
             newConfig["pisa"]["values"].shape[1])
-    else:
+    elif "sequence" in oldCoords:
         newCoords["sequence"] = oldCoords["sequence"]
     return newConfig
 
@@ -463,7 +463,7 @@ def normalizeProfileColor(colorSpec: DNA_COLOR_SPEC_T | COLOR_SPEC_T |  # noqa
             c = cColor
             g = gColor
             t = tColor
-        case list():
+        case [dict(), *_]:
             ret = []
             for cv in colorSpec:
                 if "A" in cv:

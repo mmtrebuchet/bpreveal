@@ -785,7 +785,10 @@ class Population:
         children, and those organisms will not have any profile or score data.
         """
         # Keep the best parents (elitism)
-        ret = set(self.organisms[-self.numSurvivingParents:])
+        if self.numSurvivingParents > 0:
+            ret = set(self.organisms[-self.numSurvivingParents:])
+        else:
+            ret = set()
         # Note that ret is a SET, and not a list. Sets in Python have the nice
         # property that adding an item that's already in the set does not
         # change its length. So I blindly keep adding new organisms to the set,
@@ -933,7 +936,7 @@ def removeCorruptors(corruptorList: list[CANDIDATE_CORRUPTOR_T],
         for removal in corsToRemove:
             if c[0] == removal[0]:
                 newLetters = removeLetters(newLetters, removal[1])
-        if len(c[1]):  # There are still letters we can remove here.
+        if len(newLetters):  # There are still letters we can remove here.
             ret.append((c[0], newLetters))
     return ret
 

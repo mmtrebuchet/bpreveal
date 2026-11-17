@@ -303,7 +303,7 @@ def interpretFlat(config: dict) -> None:
         profileMetricFun = profileMetric(config["head-id"], config["profile-task-ids"])
         metrics.append(profileMetricFun)
     if "counts-h5" in config:
-        logUtils.debug(f"Initializing counts saver for {config["profile-h5"]}.")
+        logUtils.debug(f"Initializing counts saver for {config["counts-h5"]}.")
         countsWriter = interpretUtils.FlatH5Saver(
             outputFname=config["counts-h5"], numSamples=generator.numRegions,
             inputLength=config["input-length"], genome=genomeFname,

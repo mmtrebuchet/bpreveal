@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Extract loss weights that should be used to train a model.
 
+.. warning::
+    DEPRECATED. This is no longer needed since we have the adaptive loss weights
+    algorithm. This tool will be removed in 6.0.0.
+
 This is a little utility to read in the training history json and calculate
 an appropriate counts loss weight parameter to get the loss balance you want.
 Since we only know how large the losses for profile and counts will be after
@@ -19,6 +23,7 @@ loss algorithm.
 import json
 import re
 import argparse
+from bpreveal import logUtils
 countsReTrain = re.compile(r"^(?P<mode>[^v].*)_logcounts_(?P<head>.*)_loss$")
 profileReTrain = re.compile(r"^(?P<mode>[^v].*)_profile_(?P<head>.*)_loss$")
 countsReVal = re.compile(r"^val_(?P<mode>.*)_logcounts_(?P<head>.*)_loss$")
@@ -113,6 +118,8 @@ def getParser() -> argparse.ArgumentParser:
 
 def wrapMain() -> None:
     args = getParser().parse_args()
+    logUtils.error("DEPRECATION: This tool is obsolete with the introduction of adaptive\n"
+                   "loss weights. It will be removed in 6.0.0.")
     main(args.json, args.targetRatio, args.prevWeight)
 
 if __name__ == "__main__":
