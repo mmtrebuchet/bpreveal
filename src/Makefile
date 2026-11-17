@@ -6,8 +6,10 @@ internal/libjaccard.cpython-312-x86_64-linux-gnu.so: libjaccard.cpython-312-x86_
 internal/libslide.cpython-312-x86_64-linux-gnu.so: libslide.cpython-312-x86_64-linux-gnu.so
 	mv $^ $@
 
-libushuffle.cpython-312-x86_64-linux-gnu.so: internal/libushuffle.c internal/libushuffle.pyf
-	CFLAGS="-Ofast -fexpensive-optimizations -ffast-math" f2py -c $^
+# libushuffle is Fortran (changed with an AI tool, Claude Code, Claude Opus 5.5, 2026-11-17; it was C + .pyf).
+# 'only:' keeps f2py from trying to wrap the internal module, which it can't.
+libushuffle.cpython-312-x86_64-linux-gnu.so: internal/libushuffle.f90
+	f2py -c $^ -m libushuffle only: shufflestr shuffleohe xoshirodraws :
 
 libjaccard.cpython-312-x86_64-linux-gnu.so: internal/libjaccard.c internal/libjaccard.pyf
 	CFLAGS="-Ofast -fexpensive-optimizations -ffast-math" f2py -c $^

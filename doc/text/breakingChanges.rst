@@ -59,6 +59,7 @@ When BPReveal 6.0.0 is released, the following breaking changes will occur:
 BPReveal 5.x
 ------------
 
+
 BPReveal 5.3.0
 ^^^^^^^^^^^^^^
 
@@ -74,6 +75,13 @@ BPReveal 5.3.0
    to use.
 4. The ``randomSequence`` argument in :py:class:`Organism<bpreveal.gaOptimize.Organism>` and
    :py:class:`Population<bpreveal.gaOptimize.Population>` is now keyword-only.
+5. The ushuffle library was rewritten in Fortran (with AI assistance), and it uses
+   a new random number generator, so new shuffles will not be identical to old ones.
+6. :py:func:`shuffleOHE<bpreveal.ushuffle.shuffleOHE>` now returns ``uint8`` arrays
+   instead of ``int8``.
+4. The functions in ``bpreveal.internal.libushuffle`` were renamed and take different
+   arguments. Unless you called that library directly instead of going through
+   :py:mod:`ushuffle<bpreveal.ushuffle>`, this does not affect you.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^

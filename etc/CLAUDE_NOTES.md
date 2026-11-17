@@ -201,7 +201,8 @@ src/
   schema.py               # JSON schema validation entry point
   schematools/            # JSON schemas for CLI tool inputs (+ testcases/ used by test_schemas)
   internal/               # interpretUtils, predictUtils, plotUtils, shap, constants, crashQueue,
-                          #   interpreter, and C sources built with f2py (libslide, libushuffle, libjaccard)
+                          #   interpreter, and sources built with f2py: libslide.c, libjaccard.c
+                          #   (+ .pyf), libushuffle.f90 (Fortran, no .pyf; needs `only:` list)
   tools/                  # Auxiliary CLI tools (shiftPisa, slurm, tileGenome, ...)
   makePredictionsBed.py, makePredictionsFasta.py  # deprecated; use makePredictions
 bin/                      # CLI wrappers (bin/<tool> config.json)
@@ -695,7 +696,7 @@ This off-by-one fix was introduced in 5.0.0 and is the default. Old analyses use
 unconditionally, but it is **missing from both the interpretPisa and interpretFlat schemas**,
 so a config without it validates. `kmer-size` and `correct-receptive-field` are optional.
 `kmer-size` 1 uses a numpy permutation (the same permutation for every query, seed 355687);
-`kmer-size` > 1 uses ushuffle (gotcha 24 for inputs containing N).
+`kmer-size` > 1 uses ushuffle (seed 355687; see gotcha 24, fixed).
 
 ### interpretFlat required fields
 ```json
@@ -1042,11 +1043,14 @@ had to work around one say so in their docstrings.
     ~200 wider triggers it unless the PISA window is at least input-slice + 400 bp.
     `test_make_pisa_figure` uses 200/240 on a 300-bp window for this reason.
 
-24. **ushuffle corrupts one-hot sequences containing N.** An N row packs to byte 0, and
-    `libushuffle.c` uses `strncpy`/`strncmp` on the packed data. At k=1, everything after the
-    first N becomes N; at k=4, k-mer counts aren't preserved. interpretFlat/interpretPisa use
-    numpy for kmer-size 1, so they are affected for kmer-size ≥ 4 on inputs containing N
-    (common in mm10/hg38).
+24. **(Fixed 2026-11-17.) ushuffle corrupted one-hot sequences containing N.** An N row
+    packs to byte 0, and the old `libushuffle.c` used `strncpy`/`strncmp` on the packed data.
+    It was replaced by `src/internal/libushuffle.f90`. That version has no global state: the
+    RNG (xoshiro128**) is seeded per call, so `seed=None` now means a fresh random seed, not
+    "continue libc's random() stream". It releases the GIL, and `ushuffle.py` has no lock.
+    Shuffles for a given seed differ from the C version's, so interpretFlat/interpretPisa
+    results with kmer-size ≥ 2 differ slightly from earlier runs. `shuffleOHE` now returns
+    uint8 (it was int8).
 
 25. **`tools/lossWeights` counts λ twice.** The logged counts loss is already λ·MSE, so
     `--prev-weight` scaling is wrong and `newWeight` is λ× too small. The pip entry point is
