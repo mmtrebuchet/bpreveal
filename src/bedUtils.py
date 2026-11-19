@@ -461,23 +461,24 @@ def _counterThread(bigwigFnames: list[str], inQueue: CrashQueue,
 
     """
     bwFiles = [pyBigWig.open(fname) for fname in bigwigFnames]
-    outDeque = deque()
-    inDeque = 0
+    # outDeque = deque()
+    # inDeque = 0
     while True:
         query = inQueue.get()
         match query:
             case (chrom, start, end, idx):
                 r = getCounts(pybedtools.Interval(chrom, start, end), bwFiles)
-                outDeque.appendleft((r, idx))
-                inDeque += 1
-                while outQueue.empty() and inDeque > 0:
-                    outQueue.put(outDeque.pop())
-                    inDeque -= 1
+                outQueue.put((r, idx))
+                # outDeque.appendleft((r, idx))
+                # inDeque += 1
+                # while outQueue.empty() and inDeque > 0:
+                #     outQueue.put(outDeque.pop())
+                #     inDeque -= 1
             case None:
                 break
-    while inDeque:
-        outQueue.put(outDeque.pop())
-        inDeque -= 1
+    # while inDeque:
+    #     outQueue.put(outDeque.pop())
+    #     inDeque -= 1
     for bwFp in bwFiles:
         bwFp.close()
 
