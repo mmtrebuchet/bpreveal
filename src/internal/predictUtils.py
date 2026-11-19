@@ -55,7 +55,9 @@ class FastaReader:
         self.curSequence = ""
         inSequence = True
         curLine = self._fp.readline()
-        while inSequence and len(curLine) > 1:
+        while inSequence and len(curLine) > 0:
+            if len(curLine.strip()) == 0:
+                continue  # Skip blank lines if they pop up.
             if curLine[0] != ">":
                 self.curSequence = self.curSequence + curLine.strip()
             else:
@@ -68,7 +70,7 @@ class FastaReader:
 class BedReader:
     """Streams a bed file from disk and loads sequence information lazily.
 
-    :param bedFname: The name of the fasta file to load.
+    :param bedFname: The name of the bed file to load.
     :param genomeFname: The name of the fasta-format genome file.
     :param padding: The amount by which each region should be expanded before
         fetching the sequence. This will be (inputLength - outputLength) // 2

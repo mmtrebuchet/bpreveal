@@ -18,9 +18,12 @@ Here are the supported operations:
   * Dictionaries and dict comprehensions
   * Indexing for lists and dictionaries.
   * Unary ``not``, negation.
-  * Binary multiplication, division, exponentiation, addition, subtraction.
-  * Boolean ``and`` and ``or``.
-  * Comparison with ``<``, ``>``, ``<=``, ``>=``, ``==``, and ``!=``.
+  * Binary multiplication, division, exponentiation, addition, subtraction,
+    modulo, and integer division.
+  * Boolean ``and`` and ``or`` (Note that these return bool, not the deciding object.
+    So ``5 or 10`` returns ``True``, not ``5``.)
+  * Comparison with ``<``, ``>``, ``<=``, ``>=``, ``==``, ``!=``, ``in``, ``not in``.
+  * Comments starting with ``#``.
   * Chained comparison, like ``0.2 < x < 0.5``.
   * Builtin functions: ``exp``, ``log``, ``sqrt``, ``abs``, ``any``,
     ``all``, ``min``, ``max``, ``sum``, ``len``, ``range``.
@@ -101,14 +104,14 @@ class Closure:
             # We have defaults that are being overridden.
             if self.usingLetrec:
                 raise SyntaxError("Cannot override default params when one is a lambda.")
+        if len(kwargs) > 0:
+            raise SyntaxError("Keyword arguments are not supported for closures.")
 
         innerEnv = self.env.copy()
         for i, arg in enumerate(self.args.args):
             argName = arg.arg
             if len(argList) > i:
                 innerEnv[argName] = argList[i]
-            elif argName in kwargs:
-                innerEnv[argName] = kwargs[argName]
             else:
                 innerEnv[argName] = self.defaults[i]
         return evalAstRaw(self.body, innerEnv)
@@ -164,8 +167,9 @@ def _evalBinary(left: ast.expr, op: ast.operator,  # pylint: disable=too-many-re
                 right: ast.expr, env: ENV_T) -> EVAL_RET_T:
     lhs = evalAstRaw(left, env)
     rhs = evalAstRaw(right, env)
-    assert isinstance(lhs, (int, float, bool, str))
-    assert isinstance(rhs, (int, float, bool, str))
+    allowedTypes = (int, float, bool, str)
+    if not (isinstance(lhs, allowedTypes) and isinstance(rhs, allowedTypes):
+        raise SyntaxError("Cannot use unsupported type with binary operators.")
     match op:
         case ast.Add():
             return lhs + rhs  # type: ignore
@@ -205,7 +209,8 @@ def _evalUnary(op: ast.unaryop, operand: ast.expr, env: ENV_T) -> EVAL_RET_T:
     match op:
         case ast.USub():
             ret = evalAstRaw(operand, env)
-            assert isinstance(ret, (int, float, bool))
+            if not isinstance(ret, (int, float, bool)):
+                raise SyntaxError(f"Unsupported argument for unary operator: {ret}")
             return -ret
         case ast.Not():
             return not evalAstRaw(operand, env)
@@ -237,8 +242,8 @@ def _evalIf(test: ast.expr, body: ast.expr, orelse: ast.expr, env: ENV_T) -> EVA
 def _evalSubscript(value: ast.expr, sliceExpr: ast.expr, env: ENV_T) -> EVAL_RET_T:
     theCollection = evalAstRaw(value, env)
     theSlice = evalAstRaw(sliceExpr, env)
-    assert isinstance(theCollection, Mapping | Sequence)
-    assert not isinstance(theSlice, Closure)
+    if isinstance(theSlice, Closure) or not isinstance(theCollection, Mapping | Sequence):
+        raise SyntaxError(f"Invalid subscript {theSlice} or collection {theCollection}")
     return theCollection[theSlice]  # type: ignore
 
 
@@ -258,10 +263,12 @@ def _evalListComp(elt: ast.expr, generators: list[ast.comprehension],
     env = env.copy()
     ret = []
     gen = generators[0]
-    assert isinstance(gen.target, ast.Name)
+    if not isinstance(gen.target, ast.Name)
+        raise SyntaxError(f"Need a name as target of list comp, not {gen.target}")
     target = gen.target.id
     iterable = evalAstRaw(gen.iter, env)
-    assert isinstance(iterable, Collection)
+    if not isinstance(iterable, Collection):
+        raise SyntaxError(f"The object {iterable} is not a Collection")
     for val in iterable:
         env[target] = val
         doInsert = True
@@ -281,10 +288,12 @@ def _evalDictComp(key: ast.expr, value: ast.expr, generators: list[ast.comprehen
     env = env.copy()
     ret = {}
     gen = generators[0]
-    assert isinstance(gen.target, ast.Name)
+    if not isinstance(gen.target, ast.Name)
+        raise SyntaxError(f"Need a name as target of list comp, not {gen.target}")
     target = gen.target.id
     iterable = evalAstRaw(gen.iter, env)
-    assert isinstance(iterable, Collection)
+    if not isinstance(iterable, Collection):
+        raise SyntaxError(f"The object {iterable} is not a Collection")
     for val in iterable:
         env[target] = val
         doInsert = True
@@ -303,13 +312,23 @@ def _evalAttr(value: ast.expr, attr: str, env: ENV_T) -> EVAL_RET_T:
     evalValue = evalAstRaw(value, env)
     match attr:
         case "format":
-            assert isinstance(evalValue, str)
+            if not isinstance(evalValue, str):
+                raise SyntaxError(f"Expected a str for format, not {envValue}")
+            # Check for parameter access in format strings - a potential security
+            # boo-boo.
+            fields = evalValue.Formatter.parse()
+            for f in fields:
+                fieldName = f[1]
+                if "." in fieldName or "[" in fieldName:
+                    raise SyntaxError("Cannot include attributes or indexing in format strings.")
             return lambda args: evalValue.format(*args)
         case _:
             raise SyntaxError(f"Attribute {attr} is not supported.")
 
 
 def _readEnv(idStr: str, env: ENV_T) -> EVAL_RET_T:
+    if idStr not in env:
+        raise NameError(f"Name {idStr} not defined.")
     return env[idStr]
 
 
@@ -416,10 +435,12 @@ def evalAst(t: ast.AST, env: ENV_T | None = None, addFunctions: bool = True) -> 
     :param t: The parsed AST that should be evaluated
     :param env: The environment containing the variables used in the expression.
     :param addFunctions: If True (the default), then the functions
-        ``exp``, ``log``, ``sqrt``, ``abs``, and ``len``, along with the
-        constants ``pi`` and ``e`` will be added to the environment (but they
-        will be shadowed by existing declarations if they have already been
-        defined.)
+        ``exp``, ``log``, ``sqrt``, ``abs``, ``any``, ``all``, ``min``,
+        ``sum``, ``max``, ``range``, and ``len``, along with the constants
+        ``pi``, ``e`` ``true``, ``false``, and ``null`` will be added to the
+        environment (but they will be shadowed by existing declarations if they
+        have already been defined.) (``true``, ``false``, and ``null`` are the names
+        of ``True``, ``False``, and ``None`` in json.)
     :return: The value of the expression.
     """
     if env is None:

@@ -604,11 +604,6 @@ def plotPisa(config: dict, fig: matplotlib.figure.Figure, validate: bool = True)
         logUtils.error("Your slice goes off the edge of the PISA data. Reduce your "
                        "slice widths. Plotting will continue, but axes will be incorrect. "
                        "This will trigger an error in BPReveal 6.0.0.")
-    colorBlocks = []
-    for annot in cfg["annotations"]["custom"]:
-        colorBlocks.append((annot["start"] - coords["genome-window-start"],
-                            annot["end"] - coords["genome-window-start"],
-                            annot["color"]))
     logUtils.debug("Axes set. Drawing heatmap.")
     pisaCax = pu.addPisaPlot(shearMat=shearMat,
                              colorSpan=cfg["figure"]["color-span"],

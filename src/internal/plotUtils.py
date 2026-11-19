@@ -745,7 +745,7 @@ def addPisaPlot(shearMat: IMPORTANCE_AR_T, colorSpan: float, axPisa: AXES_T,
     :param shearMat: The PISA data to actually plot, already sheared and cropped.
     :param colorSpan: The span of the color bar. Note that the colorSpan parameter
         is specified in logit space (which is where PISA data are calculated) but the
-        colorbar is shown in dB, which is a more intuitive unit. The color bar will
+        colorbar is shown in log2(FC), which is a more intuitive unit. The color bar will
         therefore NOT stop where your colorSpan does.
     :param axPisa: The axes to draw on.
     :param diagMode: How should the diagonal be drawn? "on" and "off" are self-explanatory
@@ -881,8 +881,8 @@ def addPisaGraph(similarityMat: IMPORTANCE_AR_T, minValue: float, colorSpan: flo
         These are tuples of (start, end, (r, g, b), (r, g, b)).
         If the origin of a line overlaps with a ColorBlock, then its color is set
         to the first color if the value is positive, and to the second color if its
-        value is negative. No gradient is applied, but do keep in mind that lower
-        values are made transparent, so some gradient will be apparent in the result.
+        value is negative. No hue gradient is applied, but do keep in mind that lower
+        values are made transparent, so some luminance gradient will be apparent in the result.
     :type colorBlocks: list[tuple[int, int,
         :py:data:`COLOR_SPEC_T<bpreveal.internal.constants.COLOR_SPEC_T>`,
         :py:data:`COLOR_SPEC_T<bpreveal.internal.constants.COLOR_SPEC_T>`
@@ -906,7 +906,7 @@ def addPisaGraph(similarityMat: IMPORTANCE_AR_T, minValue: float, colorSpan: flo
     """
     colorMapBlocks = _buildColorMap(colorBlocks, minValue, colorSpan)
     plotMat = np.array(similarityMat)
-    # convert into dB
+    # convert into log2FC
     plotMat *= math.log2(math.e)
     colorSpan *= math.log2(math.e)
     minValue *= math.log2(math.e)
@@ -1100,7 +1100,7 @@ def getPisaGraphAxes(fig: matplotlib.figure.Figure, left: float, bottom: float, 
     :param height: The height, as a fraction of the figure height, for the plots.
     :param mini: Should the axes be arranged for small display spaces?
     :return: A tuple of axes, in order Graph, importance, predictions,
-        annotations, colorbar.
+        annotations, colorbar, legend. (legend is ``None`` unless ``mini`` is ``True``)
     """
     #  |  .   ..  . |  ↑
     #  | .:  .::  : |  | profileHeight
@@ -1239,7 +1239,7 @@ def addHorizontalProfilePlot(values: PRED_AR_T, colors: list[DNA_COLOR_SPEC_T], 
     :param genomeStartX: Where, in genomic coordinates, does the x-axis start?
     :param genomeEndX: Where, in genomic coordinates, does the x-axis end?
     :param axSeq: The axes where the plot will be drawn.
-    :param axGraph: This is the axes from the PISA graph or plot. If ``labelAxis`` is set
+    :param axGraph: This is the axes from the PISA graph or plot. If ``labelXAxis`` is set
         then the x-ticks on axGraph will be turned off. If axGraph is None, then
         it won't be changed (obviously).
     :param fontSizeTicks: How big should the tick text be, in points?
