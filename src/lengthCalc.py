@@ -11,7 +11,8 @@ def getParser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(description="Calculates the input sequence "
         "length required to run BPReveal for a given configuration and output length. "
-        "The required length is written to stdout.")
+        "The required length is written to stdout. "
+        "One of --initial-convolution-widths or --conv1-kernel-size is required.")
 
     parser.add_argument("--output-len", "--output-length",
             help="The length of the output profile that is to be predicted. If "
@@ -33,7 +34,7 @@ def getParser() -> argparse.ArgumentParser:
             type=int)
 
     parser.add_argument("--n-dil-layers", "--layers",
-            help="The number of diluted convolutional layers in the network, "
+            help="The number of dilated convolutional layers in the network, "
                  "typically on the order of 10.",
             dest="nDilLayers",
             type=int,
@@ -73,7 +74,7 @@ def getParser() -> argparse.ArgumentParser:
 
 def getLengthDifference(numDilLayers: int, initialConvolutionWidths: list[int],
                         profileKernelSize: int, verbose: bool) -> int:
-    """Determine the padding on each size of the output.
+    """Determine the number of bases in receptive field but not in output.
 
     Given a BPNet architecture, calculate how much longer the input sequence will be than
     the predicted profile.
@@ -155,7 +156,7 @@ def getInputLength(outPredLen: int, numDilLayers: int, initialConvolutionWidths:
     """Given an output length, calculate input length.
 
     Given a BPNet architecture and a length of the output profile, calculate the length
-    of the input sequence necessary to get that profile..
+    of the input sequence necessary to get that profile.
 
     :param outPredLen: : The length of the output profile, in bp.
     :param numDilLayers: : The number of dilated convolutional layers in BPNet.
@@ -182,7 +183,7 @@ def main():
     if args.conv1KernelSize is not None:
         args.initialConvolutionWidths = [args.conv1KernelSize]
     if args.initialConvolutionWidths is None:
-        args.print_help()
+        parser.print_help()
         return
     if args.outputLen is not None:
         inpLen = getInputLength(outPredLen=args.outputLen, numDilLayers=args.nDilLayers,

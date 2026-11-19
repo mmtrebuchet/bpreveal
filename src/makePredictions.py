@@ -36,7 +36,7 @@ input-length, output-length
 
 fasta-file
     A file containing the sequences for which you'd like predictions. Each sequence in
-    this bed file must be ``input-length`` long. If you specify ``fasta-file``,
+    this file must be ``input-length`` long. If you specify ``fasta-file``,
     you cannot also specify ``bed-file`` and ``genome``
     (except, optionally, in the ``coordinates`` section.)
 
@@ -61,6 +61,8 @@ coordinates
     The actual sequences to predict will be drawn from ``fasta-file``.
     This way, you can make predictions from a fasta but then easily convert it to a
     bigwig.
+    Each region should be `output-length` long, which is different than
+    :py:mod:`interpretFlat<bpreveal.interpretFlat>`.
 
 Output Specification
 --------------------

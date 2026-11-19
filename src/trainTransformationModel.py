@@ -51,6 +51,9 @@ simple
     or relu activation.
     Generally, you need to use these more complex functions when the solo
     model is not a great fit for the experimental bias.
+    You can list multiple functions here. If you do, each function
+    is applied in parallel to the outputs of the solo model and the
+    results are summed: ``trans = f1(solo) + f2(solo) + ...``
 
 History
 -------

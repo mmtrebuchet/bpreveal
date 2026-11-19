@@ -131,7 +131,7 @@ def vectorToListOfInserts(dataVector: npt.NDArray) -> list[tuple[np.ndarray, int
             pass
         else:
             # We just ended a block.
-            if lastPoint > 0:
+            if lastPoint >= 0:
                 rets.append((dataVector[regionStart:lastPoint + 1], regionStart))
             regionStart = pos
 

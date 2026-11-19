@@ -136,7 +136,7 @@ def getSequences(bed: pybedtools.BedTool, genome: pysam.FastaFile, outputLength:
         If so, then each region will produce two sequences: one forward and
         one reverse-complemented.
     :return: An array of one-hot-encoded sequences of shape
-        ```(numSequences x inputLength + 2*jitter, NUM_BASES)```.
+        ``(numSequences, inputLength + 2*jitter, NUM_BASES)``.
     """
     numSequences = bed.count()
     if not revcomp:
@@ -170,7 +170,7 @@ def getHead(bed: pybedtools.BedTool, bigwigFnames: list[str], outputLength: int,
     :param revcomp: If no reverse-complement is desired, this is just ``False``.
         Otherwise, see the section on ``revcomp-task-order`` for what this list means.
     :return: An array of data that can be put in the training hdf5. It has shape
-        (numSequences * outputLength + 2 * jitter, numTasks). numSequences will be
+        ``(numSequences, outputLength + 2 * jitter, numTasks)``. numSequences will be
         the length of your bed file if ``revcomp == False``, or twice the length of your
         bed file if you include revcomp augmentation.
     :rtype: PRED_AR_T

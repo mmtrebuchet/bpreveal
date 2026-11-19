@@ -28,7 +28,7 @@ def _soloModelHead(dilateOutput: klayers.Layer, individualHead: dict,
 
     :return: A tuple of (profile, counts), each one is a keras Layer.
 
-        * The profile layer is a (batch x) number-of-tracks x output-length tensor
+        * The profile layer is a (batch x) output-length x number-of-tracks tensor
           containing the logits for each track.
         * The counts layer is a (batch x 1) scalar-valued layer containing the total
           counts for the current head.
@@ -72,10 +72,10 @@ def soloModel(inputLength: int, outputLength: int,
     Input to this model is a (batch x inputLength x NUM_BASES) tensor of one-hot encoded DNA.
     Output is a list of (profilePreds, profilePreds, profilePreds,... ,
     countPreds, countPreds, countPreds...).
-    profilePreds is a tensor of shape (batch x numTasks x outputLength), containing the
+    profilePreds is a tensor of shape (batch x outputLength x numTasks), containing the
     logits of the profile values for each task.
-    countsPreds is a tensor of shape (batch x numTasks) containing the log counts for
-    each task.
+    countsPreds is a tensor of shape (batch x 1) containing the log counts for
+    all tasks in this head.
 
     If you call this with an inputLength that is too long for the model, it will automatically
     crop the input window down to the correct size. Since this could be an indication that your
@@ -289,7 +289,7 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
                   numLayers: int, inputFilterWidth: int,
                   outputFilterWidth: int, headList: list[dict],
                   biasModel: kmodels.Model) -> \
-        tuple[kmodels.Model, kmodels.Model, kmodels.Model]:
+        tuple[kmodels.Model, kmodels.Model, list]:
     """Build a combined model.
 
     This builds a standard BPNet model, but then adds in the bias at the very end::
@@ -312,8 +312,9 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
     Since you'll usually want to isolate the bias-free model (AKA residual model),
     that is returned separately.
 
-    :param inputLength: The length of the one-hot encoded DNA sequence (which must be the
-        same for the bias model and the residual model).
+    :param inputLength: The length of the one-hot encoded DNA sequence for the
+        residual model (If the solo model has a shorter input length, the input
+        will automatically be cropped).
     :param outputLength: The length of the predicted profile.
     :param numFilters: The number of convolutional filters used at each layer
         in the residual model.
@@ -340,7 +341,8 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
 
         * The second is the bias-free model, RESIDUAL MODEL in the graph above.
           It has the same input and output shapes as the COMBINED model.
-        * The final model is the solo model, just in case you need it.
+        * The final model is the outputs of the solo model. It's a list of
+          outputs (profiles then logcounts, like normal), not a proper Keras Model.
 
     It is an error to call this function with an inconsistent network structure,
     such as an input that is too short.

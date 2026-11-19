@@ -42,14 +42,16 @@ to make PISA plots.
 
 ``color-map``
     Either ``"clip"``, ``"noclip"``, or a ``matplotlib.colors.Colormap``.
-    ``"clip"`` maps to :py:data:`pisaClip<bpreveal.colors.pisaClip`, and
-    ``"noclip"`` maps to :py:data:`pisaClip<bpreveal.colors.pisaNoClip`.
+    ``"clip"`` maps to :py:data:`pisaClip<bpreveal.colors.pisaClip>`, and
+    ``"noclip"`` maps to :py:data:`pisaClip<bpreveal.colors.pisaNoClip>`.
     Default: ``"clip"``.
 
 ``rasterize``
     Either ``True`` or ``False``. This determines if the pisa graph or plot
     should be rasterized to a bitmap before being saved. If True, then the
     saved plot will be rasterized and cannot be edited as a vector graphic.
+    (This only applies to the graph or heatmap itself, the rest of the image
+    will be vector-based.)
 
 ``coordinates-section``
 '''''''''''''''''''''''
@@ -92,6 +94,7 @@ to make PISA plots.
 
 ``genome-window-start``, ``genome-window-chrom``
     These are used to set the values for the tick labels on the plots,
+    extract the correct data from bigwig and bed files,
     and also to extract the sequence from a fasta file if you provided
     ``genome-fasta``.
 
@@ -112,7 +115,8 @@ or prediction tracks. The format for both tracks is identical.
 
 ``show-sequence``
     If ``true``, then draw the actual letters of the DNA sequence to represent the
-    profile. If ``false``, then draw a bar plot like in IGV.
+    interpretation scores. If ``false``, then draw a bar plot like in IGV.
+    Predictions in PISA heatmap plots will always be drawn as bars.
     Default: ``false``.
 
 ``color``
@@ -149,7 +153,7 @@ things like motifs and genes.
     names (e.g., "Abf1") to colorSpecs. Whenever an entry from the bed
     file is drawn, the code will check to see if that entry's name appears
     in this dict. If it does, then that color will be used to draw its
-    annotation box.
+    annotation box. (Custom annotations don't get their colors from this dict.)
     Default: Assign colors as names are encountered.
 
 ``custom``
@@ -216,7 +220,7 @@ things like motifs and genes.
 
 ``tick-font-size``, ``label-font-size``
     For coordinate ticks and text labels, what font size should be used?
-    Defaults: ``tick-font-size`` defaults to 6 and ``label-font-size`` defaults to 8.
+    Defaults: ``tick-font-size`` defaults to 6 and ``label-font-size`` defaults to 7.
 
 ``color-span``
     This sets the color limit for PISA values. If a clipping color map
@@ -311,11 +315,13 @@ def plotPisaGraph(config: dict, fig: matplotlib.figure.Figure, validate: bool = 
                   "predictions": matplotlib.axes,
                   "annotations": matplotlib.axes,
                   "cbar": matplotlib.axes,
-                  "legend": matplotlib.axes}
+                  "legend": matplotlib.axes | None}
             "name-colors": Same structure as the config dict, but with missing entries added.
             "genome-start": int,
             "genome-end": int,
             "config": config dict with data loaded.}
+
+    (``legend`` is None if ``miniature`` is ``False``.)
 
     .. highlight:: python
 
@@ -688,7 +694,7 @@ def plotModiscoPattern(pattern: motifUtils.Pattern,  # pylint: disable=too-many-
         bgProbs = [0.291, 0.208, 0.208, 0.291]
         patSox2 = motifUtils.Pattern("pos_patterns", "pattern_0", "Sox2")
         with h5py.File(f"{WORK_DIR}/modisco/sox2_profile/modisco.h5", "r") as fp:
-            patSox2.loadCwm(fp, 0.3, 0.3, bgProbs)
+            patSox2.loadCwm(fp, 0.3, 3, bgProbs)
             patSox2.loadSeqlets(fp)
         fig = plt.figure(figsize=(5, 5))
         # Sort the seqlets by their contribution match.
@@ -843,7 +849,7 @@ def plotLogo(values: PRED_AR_T, width: float, ax: AXES_T,
             This would be something like:
             ``{"A": {"wong": 3}, "C": {"wong": 5}, "G": {"wong": 4}, "T": {"wong": 6}}``
             You can get the default BPReveal color map at
-            :py:mod:`colors.dnaWong<bpreveal.colors.dnaWong>`.
+            :py:data:`colors.dnaWong<bpreveal.colors.dnaWong>`.
         3. Give a list of colors for each base.
             This will be a list of length ``values.shape[0]`` and each entry
             should be a dictionary in either format

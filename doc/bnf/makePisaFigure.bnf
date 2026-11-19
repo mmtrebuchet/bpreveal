@@ -9,7 +9,7 @@
         «"output-gui": <boolean>»
         «"dpi": <integer>»
         «"transparent": <boolean>»
-        <verbosity-section>
+        «<verbosity-section>»
     }
 
 <list-of-plot-config> ::=

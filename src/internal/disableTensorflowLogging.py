@@ -3,6 +3,9 @@
 You can import this before you import tensorflow in your code, and some of the warning
 messages will go away.
 
+.. note::
+    Sets :py:data:`bpreveal.internal.constants.GLOBAL_TENSORFLOW_LOADED`.
+
 There is also a class (with context manager support) for capturing ALL stderr messages.
 Use with caution since it can delete important errors!
 
@@ -90,7 +93,7 @@ except:  # noqa
     bpreveal.logUtils.error("Error importing tensorflow. Error text:")
     bpreveal.logUtils.error(str(_suppressor.output))
     raise
-warnings.simplefilter("ignore")
+# warnings.simplefilter("ignore")
 bpreveal.logUtils.debug("Tensorflow logging successfully disabled.")
 
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa

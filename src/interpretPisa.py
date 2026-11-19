@@ -87,7 +87,7 @@ shuffle_predictions
 sequence
     A one-hot encoded array representing the sequence
     under each PISA value.
-    The shape is ``(num regions * receptive-field * NUM_BASES)``.
+    The shape is ``(num-samples, receptive-field, NUM_BASES)``.
     Note that this is receptive field, not input length, since each base
     being shapped will only be affected by bases in its receptive field,
     and there's no reason to store the noise.
@@ -125,6 +125,7 @@ chrom_sizes
 
 coords_base
     The center point for each of the regions in the table of PISA values.
+    (Which is the output position being explained.)
 
 coords_chrom
     The chromosome on which each PISA vector is found. This is a list of
@@ -138,7 +139,6 @@ Before BPReveal 4.0.0, this was two programs: ``interpretPisaBed`` and
 ``interpretPisaFasta``. They shared almost all of the same code, so they were
 merged into interpretPisa. The old names are still present in the bin/
 directory, where they symlink to the same python file in src.
-In BPReveal 5.0.0, support for calling the input fasta ``sequence-fasta`` was made an error.
 In BPReveal 6.0.0, the old symlinks will be removed and all reference to sequence-fasta
 be removed.
 
@@ -158,7 +158,7 @@ from bpreveal.internal import interpreter
 def pisaMetric(headID: int, taskID: int) -> Callable:
     """A metric to extract the leftmost output logit of a model.
 
-    :param headID: The head number that you want counts for.
+    :param headID: The head number that you want to explain.
     :param taskID: The task within this head that you want shap values for.
     :return: A function (that takes a model as its argument) that can
         be passed into the depths of the interpretation system.
@@ -257,7 +257,8 @@ def interpretPisa(config: dict) -> None:
 
 def main() -> None:
     """A zero-argument wrapper around the main function."""
-    if sys.argv[0] in {"interpretPisaBed", "interpretPisaFasta"}:
+    if sys.argv[0].split('/')[-1] in {"interpretPisaBed", "interpretPisaFasta",
+                                      "interpretPisaBed.py", "interpretPisaFasta.py"}:
         logUtils.error("DEPRECATION: You are calling the program " + sys.argv[0] + ". "
                        "It is now just called interpretPisa and automatically detects if you're "
                        "using a bed or fasta file. Instructions for updating: Call the program "

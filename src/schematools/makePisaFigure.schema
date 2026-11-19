@@ -12,8 +12,8 @@
             "type": "array",
             "items": {"$ref": "/schema/pisaPlot#/definitions/plot-config"}
         },
-        "width": {"type": "integer"},
-        "height": {"type": "integer"},
+        "width": {"type": "number"},
+        "height": {"type": "number"},
         "dpi": {"type": "integer"},
         "transparent": {"type": "boolean"},
         "output-png": {"type": "string"},

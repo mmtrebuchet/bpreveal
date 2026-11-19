@@ -24,7 +24,7 @@ def flipAndSave(inpAr: IMPORTANCE_AR_T | ONEHOT_AR_T,
     transAr = np.transpose(ar, [0, 2, 1])
     logUtils.info(f"Saving {fname}")
     if fname[-3:] == "npz":
-        np.savez(fname, transAr)
+        np.savez_compressed(fname, transAr)
     else:
         np.save(fname, transAr)
 

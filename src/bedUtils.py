@@ -206,7 +206,7 @@ def resize(interval: pybedtools.Interval, mode: str, width: int,
 
     * ``"none"``, meaning that no resizing is done. In that case, this function will
       check that the interval obeys end-start == width. If an interval
-      does not have the correct width, an assertion will fail.
+      does not have the correct width, raises ValueError.
     * ``"center"``, in which case the interval is resized around its center.
     * ``"start"``, in which case the start coordinate is preserved.
 
@@ -228,7 +228,7 @@ def resize(interval: pybedtools.Interval, mode: str, width: int,
             end = start + width
         case _:
             raise ValueError(f"Unsupported resize mode: {mode}")
-    if start <= 0 or end >= genome.get_reference_length(interval.chrom):
+    if start < 0 or end > genome.get_reference_length(interval.chrom):
         return False  # We're off the edge of the chromosome.
     return pybedtools.Interval(interval.chrom, start, end, name=interval.name,
                                score=interval.score, strand=interval.strand)
@@ -263,7 +263,7 @@ def metapeak(intervals: pybedtools.BedTool,
         must be of the same size.
     :param bigwigFname: The name of the bigwig file to read in.
     :param numThreads: If provided, the number of parallel workers to use.
-        If not specified, use all of the CPUs on the machine.
+        If not specified, use all of the CPUs available.
     :return: A numpy array of shape (interval-length,) containing the average
         profile over all of the intervals.
 
@@ -446,7 +446,7 @@ def _counterThread(bigwigFnames: list[str], inQueue: CrashQueue,
     4. Index, which will be passed back with the result.
 
     The results put counts data into ``outQueue``, with format
-    ``tuple[int, Any]``, containing:
+    ``tuple[float, Any]``, containing:
 
     1. Total counts, a float.
     2. Index, which is straight from the input queue.
@@ -456,7 +456,7 @@ def _counterThread(bigwigFnames: list[str], inQueue: CrashQueue,
         def total(chrom, start, end):
             total = 0.0
             for bw in bigwigs:
-                total += sum(abs(bw.values(chrom, start, end)))
+                total += sum(bw.values(chrom, start, end))
             return total
 
     """
@@ -470,13 +470,13 @@ def _counterThread(bigwigFnames: list[str], inQueue: CrashQueue,
                 r = getCounts(pybedtools.Interval(chrom, start, end), bwFiles)
                 outDeque.appendleft((r, idx))
                 inDeque += 1
-                while outQueue.empty and inDeque > 0:
+                while outQueue.empty() and inDeque > 0:
                     outQueue.put(outDeque.pop())
                     inDeque -= 1
             case None:
                 break
     while inDeque:
-        outQueue.put(outDeque[-1])
+        outQueue.put(outDeque.pop())
         inDeque -= 1
     for bwFp in bwFiles:
         bwFp.close()

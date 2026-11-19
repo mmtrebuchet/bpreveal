@@ -31,6 +31,7 @@ Parameter Notes
 scan-contrib-h5
     The output of :py:mod:`interpretFlat<bpreveal.interpretFlat>` and contains
     contribution scores. All of the regions in this file will be scanned.
+    (This file does need to include coordinate information, obviously.)
 
 num-threads
     The number of parallel workers to use.
@@ -76,11 +77,12 @@ short-name
     bed and csv files.
 cwm
     An array of shape (length, NUM_BASES) that contains the cwm of
-    the motif.
-    It is used to calculate the Jaccard similarity and the L1 score.
+    the (trimmed) motif.
+    It is used to calculate the Jaccard similarity.
+
 pssm
-    The sequence-based information content at each
-    position, and is used to calculate sequence match scores.
+    The sequence-based information content at each position of the (trimmed)
+    motif, and is used to calculate sequence match scores.
 
 seq-match-cutoff, contrib-match-cutoff, contrib-magnitude-cutoff
     The three cutoff values are the actual scores, *not quantile values*. These
@@ -94,7 +96,7 @@ seq-match-cutoff, contrib-match-cutoff, contrib-magnitude-cutoff
     contrib-match: Cutoff where a sequence must have a CWM score higher than the
     original TF-MoDISco pattern seqlets' quantile value.
 
-    contrib-match: Cutoff where a sequence must have contribution (L1 magnitude)
+    contrib-magnitude: Cutoff where a sequence must have contribution (L1 magnitude)
     higher than the original TF-MoDISco pattern seqlets' quantile value.
 
     Note: Setting any of these cutoff values to 0 will mean that no value can
@@ -135,7 +137,7 @@ def motifScan(config: dict) -> None:
 
         cutoffConfig = config["seqlet-cutoff-settings"]
         if "modisco-window" not in cutoffConfig:
-            logUtils.error("Did not find a modisco window size. Reported"
+            logUtils.error("Did not find a modisco window size. Reported "
                            "seqlet positions will be invalid.")
             cutoffConfig["modisco-window"] = 0
         logUtils.info("Modisco seqlet analysis requested. "

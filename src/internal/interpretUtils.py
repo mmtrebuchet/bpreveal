@@ -236,9 +236,10 @@ class InterpRunner:
     """Runs shap scores.
 
     I try to avoid class-based wrappers around simple things, but this is not simple.
-    This class creates threads to read in data, and then creates two threads that run interpretation
-    samples in batches. Finally, it takes the results from the interpretation thread and saves
-    those out to an hdf5-format file.
+    This class creates threads to read in data, and then creates numThreads
+    processes that run interpretation samples in batches. Finally, it takes the
+    results from the interpretation thread and saves those out to an
+    hdf5-format file.
 
     :param modelFname: is the name of the model on disk
     :param metrics: a list of functions that accept a model and return a scalar output. These
@@ -254,6 +255,8 @@ class InterpRunner:
         If kmerSize > 1, preserve the distribution of kmers of the given size. If using the
         ``ism`` backend, then this parameter controls the width of the shuffled region
         (in which case it must be an odd number).
+    :param numThreads: How many threads should be spun up to do the actual interpreting.
+        Note that this does NOT include the generator or saver threads (which don't use the GPU).
     :param backend: If "shap", use the DeepShap backend for interpretation scores. If "ism",
         use scanning mutagenesis instead.
     :param useHypotheticalContribs: (Only valid with ``shap`` backend.) If True, calculate
@@ -448,7 +451,7 @@ class FlatH5Saver(Saver):
 
     :param outputFname: is the name of the hdf5-format file that the shap scores will
         be deposited in.
-    :param numSamples: is the number of regions (i.e., bases) that shap will be run on.
+    :param numSamples: is the number of regions (i.e., bed entries) that shap will be run on.
         This is needed because we store reference predictions.
     :param inputLength: The input length of the model.
     :param genome: (Optional) Gives the name of a fasta-format file that contains
@@ -458,6 +461,8 @@ class FlatH5Saver(Saver):
         implies that the :py:class:`Result<bpreveal.internal.interpretUtils.Result>`
         objects will have coordinate information.
     :param useTqdm: Should a progress bar be displayed?
+    :param config: The configuration json (as a string) which will be stored
+        in the resultant H5.
     """
 
     chunkShape: tuple[int, int, int]
@@ -518,7 +523,7 @@ class FlatH5Saver(Saver):
         1. It creates chrom_names and chrom_sizes datasets in the output hdf5.
           These two datasets just contain the (string) names and (unsigned) sizes for each one.
         2. It populates these datasets.
-        3. It creates two datasets: coords_chrom and coords_base, which store, for every
+        3. It creates coords_chrom, coords_start, and coords_end, which store, for every
            shap value calculated, what chromosome it was on, and where on that chromosome
            it was. These fields are populated during data receipt, because we don't have
            an ordering guarantee when we get data from the batcher.
@@ -653,6 +658,8 @@ class PisaH5Saver(Saver):
         will be included in the output, and, additionally, two other datasets will be
         created: coords_chrom, and coords_base.
     :param useTqdm: Should a progress bar be displayed?
+    :param config: The configuration json (as a string) which will be stored
+        in the resultant H5.
     """
 
     def __init__(self, outputFname: str, numSamples: int, numShuffles: int, receptiveField: int,
@@ -715,7 +722,7 @@ class PisaH5Saver(Saver):
             for chromName in genome.references:
                 # Are any chromosomes longer than 2^31 bp long? If so (even though it's unlikely),
                 # I must increase the storage size for positions.
-                if genome.get_reference_length(chromName) > 2**31:
+                if genome.get_reference_length(chromName) > 2**322
                     posDtype = "u8"
 
             self._outFile.create_dataset("chrom_sizes", (genome.nreferences, ), dtype=posDtype)
@@ -737,7 +744,7 @@ class PisaH5Saver(Saver):
                 # that will break. So I just assume that 32 bits will be enough.
                 chromDtype = "u4"
             self._outFile.create_dataset("coords_chrom", (self.numSamples, ), dtype=chromDtype)
-            self._outFile.create_dataset("coords_base", (self.numSamples, ), dtype="u4")
+            self._outFile.create_dataset("coords_base", (self.numSamples, ), dtype=posDtype)
         logUtils.debug("Genome data loaded.")
 
     def done(self) -> None:
@@ -1219,7 +1226,6 @@ class _ShapBatcher:
         for which attribution scores should be calculated.
     :param numShuffles: How many shuffled samples should be run? This is ignored for
         the ``"ism"`` backend.
-    :param receptiveField: What is the receptive field of the model?
     :param kmerSize: What length of kmer should have its distribution preserved in the shuffles?
     :param memFrac: What fraction of the total GPU memory is this batcher allowed to use?
     :param useHypotheticalContribs: Should the contribution scores use the hypothetical

@@ -89,10 +89,11 @@ class Closure:
                     aName = self.args.args[aIdx].arg
                     argVal.env[aName] = aVal
 
-    def run(self, argList: list[EVAL_RET_T]) -> EVAL_RET_T:
+    def run(self, argList: list[EVAL_RET_T], kwargs: dict[str, EVAL_RET_T]) -> EVAL_RET_T:
         """Actually evaluate the body of the lambda.
 
         :param argList: The arguments that will be passed to the lambda
+        :param kwargs: Keyword-only arguments
         :raise SyntaxError: If you provided an invalid input
         :return: The result of calling the function.
         """
@@ -106,6 +107,8 @@ class Closure:
             argName = arg.arg
             if len(argList) > i:
                 innerEnv[argName] = argList[i]
+            elif argName in kwargs:
+                innerEnv[argName] = kwargs[argName]
             else:
                 innerEnv[argName] = self.defaults[i]
         return evalAstRaw(self.body, innerEnv)
@@ -215,13 +218,15 @@ def _evalLambda(args: ast.arguments, body: ast.expr, env: ENV_T) -> Closure:
     return c
 
 
-def _evalCall(func: ast.expr, args: list[ast.expr], env: ENV_T) -> EVAL_RET_T:
+def _evalCall(func: ast.expr, args: list[ast.expr],
+              kwargs: list[ast.keyword], env: ENV_T) -> EVAL_RET_T:
     fun = evalAstRaw(func, env)
     argVals = [evalAstRaw(arg, env) for arg in args]
+    kwargVals = {str(x.arg): evalAstRaw(x.value, env) for x in kwargs}
     if isinstance(fun, Callable):
-        return fun(argVals)
+        return fun(argVals, **kwargVals)
     if isinstance(fun, Closure):
-        return fun.run(argVals)
+        return fun.run(argVals, kwargVals)
     raise ValueError(f"Function {fun}  is not a closure or callable.")
 
 
@@ -330,7 +335,7 @@ def evalAstRaw(t: ast.AST,  # pylint: disable=too-many-return-statements, too-ma
         case ast.Dict(keys, values):
             return _evalDict(keys, values, env)  # type: ignore
         case ast.Constant(value):
-            return _readConstant(value, env)
+            return _readConstant(value, env)  # type: ignore
         case ast.Name(idStr):
             return _readEnv(idStr, env)
         case ast.Expr(value):
@@ -341,8 +346,8 @@ def evalAstRaw(t: ast.AST,  # pylint: disable=too-many-return-statements, too-ma
             return _evalBinary(left, op, right, env)
         case ast.Lambda(args, body):
             return _evalLambda(args, body, env)
-        case ast.Call(func, args, _):
-            return _evalCall(func, args, env)
+        case ast.Call(func, args, kwargs):
+            return _evalCall(func, args, kwargs, env)
         case ast.Attribute(value, attr, _):
             return _evalAttr(value, attr, env)
         case ast.BoolOp(op, values):

@@ -3,9 +3,9 @@ r"""Calculates useful metrics of model performance.
 
 This little helper program reads in two bigwig files and a bed of regions. For
 each of the regions, it calculates several metrics, and then displays the
-quintiles of the values of those metrics over the regions. For each region,
+quartiles of the values of those metrics over the regions. For each region,
 four metrics are calculated based on the profiles: ``mnll``, ``jsd``,
-``pearsonr``, and ``spearmanr``. Then, the program displays the quintiles of
+``pearsonr``, and ``spearmanr``. Then, the program displays the quartiles of
 the observed metrics values. The 50th percentile indicates the median value,
 and is likely to be the most useful for typical work.
 
@@ -22,12 +22,13 @@ The metrics are:
 mnll
     The multinomial log-likelihood of seeing the observed data
     given the predicted probability distribution.
-    This is the profile loss function.
+    This is used in the profile loss.
 
 jsd
     The Jensen-Shannon distance.
     This technique comes from information theory, and determines how
     similar two probability distributions are.
+
     This is a *distance* metric, so lower values indicate a better
     match.
 
@@ -441,9 +442,10 @@ def getParser() -> argparse.ArgumentParser:
         type=int)
     parser.add_argument(
         "--skip-zeroes", "--skip-zeros",
-        help="When a region has zero counts, the default behavior is to poison the results"
-             "with NaN, to indicate that a problem has occurred. If this flag is set,"
-             "then regions with zero counts in either bigwig will be silently skipped.",
+        help="When a region has zero counts, the default behavior is to poison the results "
+             "with NaN, to indicate that a problem has occurred. If this flag is set, "
+             "then regions that would give non-finite values. are dropped separately for each metric. "
+             "The 'regions' column will show how many values each metric used.",
         action="store_true",
         dest="skipZeroes")
     parser.add_argument(

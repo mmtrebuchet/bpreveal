@@ -8,7 +8,7 @@ def slidingJaccard(importanceScores: constants.IMPORTANCE_AR_T,
         tuple[constants.MOTIF_FLOAT_AR_T, constants.MOTIF_FLOAT_AR_T]:
     """Calculate the sliding Jaccard similarity.
 
-    :param importanceScores: An array of shape (M, NUM_BASES) giving hypothetical importance
+    :param importanceScores: An array of shape (M, NUM_BASES) giving importance
         scores.
     :param cwm: An array of shape (N, NUM_BASES), giving a motif's CWM.
     :return: A tuple of arrays, both with shape (M - N + 1).
@@ -16,7 +16,11 @@ def slidingJaccard(importanceScores: constants.IMPORTANCE_AR_T,
         and the second gives the contribution magnitudes.
 
     The returned array is defined by::
-        slidingJaccard(A,B)[i] = jaccardRegion(A[i:i+N],B)
+        s[i] = sum(abs(A[i:i+N]))
+        if s[i] == 0:
+            s[i] = 1e-7
+        slidingJaccard(A,B)[0][i] = jaccardRegion(A[i:i+N], sum(abs(B)) / s[i], B)
+        slidingJaccard(A,B)[1][i] = s[i]
     """
     return lj.slidingJaccard(importanceScores, cwm)
 
@@ -26,7 +30,7 @@ def jaccardRegion(importanceScores: constants.IMPORTANCE_AR_T,
     r"""For given region's importance scores, calculate the continuous Jaccard similarity.
 
     :param importanceScores: An array of shape (length, NUM_BASES)
-        giving a region's hypothetical importance scores.
+        giving a region's importance scores.
     :param scaleFactor: A constant that the importance scores should be multiplied by.
     :param cwm: An array of shape (length, NUM_BASES) giving the CWM for a motif.
     :return: A single float giving the Jaccard match

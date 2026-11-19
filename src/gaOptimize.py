@@ -40,12 +40,12 @@ Examples::
     (1603, "d")
 """
 
-GA_RESULT_T: TypeAlias = list[tuple[LOGIT_AR_T, LOGCOUNT_T]]
+GA_RESULT_T: TypeAlias = list[LOGIT_AR_T | LOGCOUNT_T]
 """A GA result is the result from running a model.
 
-It is a list of (logits, logcounts) tuples.
+It is a list logits and logcounts, right out of the model.
 
-:type: list[tuple[LOGIT_AR_T, LOGCOUNT_T]
+:type: list[LOGIT_AR_T | LOGCOUNT_T]
 """
 
 CANDIDATE_CORRUPTOR_T: TypeAlias = tuple[int, str]
@@ -116,9 +116,7 @@ corruptorColors = {
     "Ǎ": dnaWong["A"], "Č": dnaWong["C"], "Ǧ": dnaWong["G"], "Ť": dnaWong["T"]}
 """BPreveal's coloring for bases. A is green, C is blue, G is yellow, and T is red.
 
-These colors are drawn from the Wong palette, but with the green lightened a bit.
-
-:type: dict[CORRUPTOR_LETTER_T, tuple[float, float, float]]
+:type: dict[~bpreveal.gaOptimize.CORRUPTOR_LETTER_T, COLOR_SPEC_T]
 
 :meta hide-value:
 """
@@ -197,9 +195,10 @@ class Organism:
     :param corruptors: A list of corruptors that this organism represents.
     :type corruptors: list[:py:data:`~CORRUPTOR_T`]
     :param randomSequence: (Optional) The sequence to draw random bases from if the
-        corruptors include randomness.
+        corruptors include randomness. If provided, must be longer than
+        ``len(initialSequence) + len(corruptors)``
     :param useLegacyLogic: In developing 5.3.0, a bug was identified that causes
-        indels to be mis-positioned. For corruptors designed before 5.3.0,
+        insertions to be mis-positioned. For corruptors designed before 5.3.0,
         set this to True. For corruptors designed after 5.3.0, set to False.
         To prevent accidental mis-use, this is a required (keyword) argument as of
         5.3.0. After 7.0.0, it will default to False.
@@ -242,7 +241,7 @@ class Organism:
         self.corruptors = sorted(corruptors)
         self._useLegacyLogic = useLegacyLogic
         for c in corruptors:
-            if c[1] == "r":
+            if c[1] in "rř":
                 assert len(randomSequence) > 0, \
                     "Must provide a background sequence to use randomization."
         self._randomSequence = randomSequence
@@ -327,14 +326,14 @@ class Organism:
                 # Since the behavior of insertion depends on if I just had a SNP,
                 # store the location of the last SNP.
                 writeHead = pos
-                appliedCorruptors.append([pos, cor])
+                appliedCorruptors.append((pos, cor))
             elif cor == "r":  # We want a random replacement.
                 assert randomSubSequence is not None, \
                     "A random sequence was not provided, but a random corruptor was given."
                 seq.append(randomSubSequence[readHead])
                 readHead += 1
                 writeHead = pos
-                appliedCorruptors.append([pos, seq[-1]])
+                appliedCorruptors.append((pos, seq[-1]))
             elif cor in "ǍČǦŤ":  # Insertion.
                 # Put in the initial base unless we just had a SNP.
                 if self._useLegacyLogic:
@@ -352,7 +351,7 @@ class Organism:
                 # No increase in readHead, but set writeHead so I don't copy
                 # over a base if I have two subsequent insertions.
                 writeHead = pos
-                appliedCorruptors.append([pos, cor])
+                appliedCorruptors.append((pos, cor))
             elif cor == "ř":
                 if self._useLegacyLogic:
                     if writeHead < pos:
@@ -367,12 +366,12 @@ class Organism:
                 seq.append(randomSubSequence[readHead + randomInsertions])
                 randomInsertions += 1
                 writeHead = pos
-                appliedCorruptors.append([pos, IN_D[seq[-1]]])
+                appliedCorruptors.append((pos, IN_D[seq[-1]]))
             elif cor == "d":
                 # Nothing to do here. A deleted base can never have
                 # an insertion or SNP, so no need to check.
                 readHead += 1
-                appliedCorruptors.append([pos, cor])
+                appliedCorruptors.append((pos, cor))
         # Done applying corruptors.
         seq.append(initialSequence[readHead:])
         fullSequence = "".join(seq)
@@ -612,7 +611,7 @@ class Population:
     refer to a SNP of the base at the given position to the new letter,
     a lowercase 'd' means that the base there should be deleted, and a
     letter with a caron, like Ǎ, Č, Ǧ, or Ť, means that the given letter
-    should be inserted AFTER the base number.
+    should be inserted AFTER the base number (assuming ``useLegacyLogic == False``).
 
     checkCorruptors should take a list of :py:data:`~CORRUPTOR_T`. These are
     tuples, and the first element of each tuple is a number, representing the
@@ -642,7 +641,7 @@ class Population:
     :py:meth:`nextGeneration()<bpreveal.gaOptimize.Population.nextGeneration>`,
     the organisms
     in the population are reset and don't contain score or profile information
-    any more.
+    any more (except for the surviving parents).
     """
 
     def __init__(self, initialSequence: str, inputLength: int, populationSize: int,
@@ -889,7 +888,7 @@ def anyCorruptorsCloserThan(corList: list[CORRUPTOR_T], distance: int) -> bool:
     """
     curPos = corList[0][0]
     for c in corList[1:]:
-        if c[0] <= curPos + distance:
+        if c[0] < curPos + distance:
             return True
         curPos = c[0]
     return False

@@ -57,7 +57,8 @@ COLOR_SPEC_T: TypeAlias = \
     dict[Literal["ibm"], int] | \
     dict[Literal["wong"], int] | \
     tuple[float, float, float] | \
-    tuple[float, float, float, float]
+    tuple[float, float, float, float] | \
+    str
 """A COLOR_SPEC_T is anything that parseSpec can turn into an rgb or rgba triple.
 
 It may be one of the following things:
@@ -68,7 +69,7 @@ It may be one of the following things:
     giving an rgb triple with an alpha value.
 3. ``{"tol": 1}``
     giving a numbered color from the tol palette.
-    Valid numbers are 0 to 7.
+    Valid numbers are 0 to 9.
 4. ``{"tol-light": 1}``
     giving a numbered color from the tolLight palette.
     Valid numbers are 0 to 6.
@@ -80,8 +81,10 @@ It may be one of the following things:
     Valid numbers are 0 to 4.
 7. ``(0.1, 0.2, 0.3)``
     giving an rgb triple.
-8. ``(0.1, 0.2, 0.3)``
+8. ``(0.1, 0.2, 0.3, 0.4)``
     giving an rgb triple with an alpha value.
+9. A string giving a color name for matplotlib, such as
+  ``"red"`` or ``"#ff8800"``.
 
 :meta hide-value:
 """
@@ -95,6 +98,9 @@ class DNA_COLOR_SPEC_T(TypedDict):
 
         {"A": {"wong": 3}, "C": {"wong": 5},
          "G": {"wong": 4}, "T": {"wong": 6}}
+
+    It may also contain colors for indels and random mutations,
+    these have keys ``Ǎ``, ``Č``, ``Ǧ``, ``Ť``, ``r``, ``ř``, and ``d``.
 
     :type: {Literal["A"]: :py:data:`~COLOR_SPEC_T`,
             Literal["C"]: :py:data:`~COLOR_SPEC_T`,
@@ -142,6 +148,8 @@ class ANNOTATION_T(TypedDict):  # pylint: disable=invalid-name
     top
         As a fraction of the window height for annotations, where should this one's box end?
         (Optional, default: 1.0)
+    shape
+        The shape to draw. Default: "box". Details are found in :py:mod:`plotting<bpreveal.plotting>`.
 
     """
 
@@ -149,8 +157,9 @@ class ANNOTATION_T(TypedDict):  # pylint: disable=invalid-name
     end: int
     name: str
     color: COLOR_SPEC_T
-    bottom: float
-    top: float
+    bottom: NotRequired[float]
+    shape: NotRequired[str]
+    top: NotRequired[float]
 
 
 FONT_FAMILY = "serif"
@@ -186,8 +195,9 @@ This is measured in seconds.
 GLOBAL_TENSORFLOW_LOADED: bool = False
 """Has Tensorflow been loaded in this process?
 
-This gets set to True if you use any of the tensorflow-importing functions in
-this file. If you import tensorflow in a parent process, child processes will
+This gets set to True if you use any of the tensorflow-importing functions.
+(They call :py:func:`setTensorflowLoaded<bpreveal.utils.setTensorflowLoaded>`.)
+If you import tensorflow in a parent process, child processes will
 not be able to use tensorflow, because tensorflow is dumb like that. Tools like
 the easy® functions and the threaded batcher check to see if Tensorflow has
 been loaded in the parent process before they spawn children.

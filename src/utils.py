@@ -246,12 +246,13 @@ def limitMemoryUsage(fraction: float, offset: float) -> float:
     And now each process will use (1024 MB less than) half the total GPU memory.
 
     If this function can't find a GPU (because nvidia-smi gives an error or cannot be found)
-    it will emit an error message but won't crash.
+    it will emit a warning message but won't crash.
 
     :param fraction: How much of the memory on the GPU can I have?
     :param offset: How much memory (in MB) should be reserved when
         I carve out my fraction?
     :return: The memory (in MB) reserved.
+    :raise AssertionError: if you attempt to allocate more memory than the GPU has free.
     """
     assert 0.0 < fraction < 1.0, "Must give a memory fraction between 0 and 1."
     free = total = 0.0
@@ -330,8 +331,9 @@ def loadChromSizes(*, chromSizesFname: str | None = None,
         chromArs = blankChromosomeArrays(chromSizes=chromSizeDict, numTracks=1)
         myRegionDats = ...  # Some function that returns tuples of (chrom, start, end, data)
         for rChrom, rStart, rEnd, rValues in myRegionDats:
-            chromArs[rChrom][rStart:rEnd] = rValues
-        writeBigwig(bwFname="path/to/output.bw", chromArs)
+            chromArs[rChrom][rStart:rEnd,0] = rValues
+            # The last index of 0 is because we have numTracks=1.
+        writeBigwig(bwFname="path/to/output.bw", chromDict=chromArs)
 
     """
     if chromSizesFname is not None:
@@ -572,11 +574,11 @@ def logitsToProfile(logitsAcrossSingleRegion: LOGIT_AR_T,
                     logCountsAcrossSingleRegion: LOGCOUNT_T) -> PRED_AR_T:
     """Take logits and logcounts and turn it into a profile.
 
-    :param logitsAcrossSingleRegion: An array of shape ``(output-length * num-tasks)``
+    :param logitsAcrossSingleRegion: An array of shape ``(output-length, num-tasks)``
     :type logitsAcrossSingleRegion: ``LOGIT_AR_T``
     :param logCountsAcrossSingleRegion: A single floating-point number
     :type logCountsAcrossSingleRegion: ``LOGCOUNT_T``
-    :return: An array of shape ``(output-length * num-tasks)``, giving the profile
+    :return: An array of shape ``(output-length, num-tasks)``, giving the profile
         predictions.
     :rtype: ``PRED_AR_T``
 
@@ -730,6 +732,8 @@ def easyInterpretFlat(sequences: Iterable[str] | str, modelFname: str,
         to your sequences.
         You can also provide just one string, in which case the return type
         will change: The first (length-one) dimension will be stripped.
+        Each sequence must be exactly the model's input-length. No tiling
+        is done as in :py:func:`easyPredict<bpreveal.utils.easyPredict>`.
     :param modelFname: The name of the BPReveal model on disk.
     :param heads: The TOTAL number of heads that the model has.
     :param headID: The index of the head of the model that you want interpreted.
@@ -842,7 +846,7 @@ class BatchPredictor:
     Once you've submitted some or all of your sequences, you can get your results with
     the ``getOutput()`` method.
 
-    Note that the ``getOutput()` method returns *one* result at a time, and
+    Note that the ``getOutput()`` method returns *one* result at a time, and
     you have to call ``getOutput()`` once for every time you called one of the
     submit methods.
 
@@ -871,7 +875,7 @@ class BatchPredictor:
     since it can do the calculations in parallel and in a separate thread.)
 
     For small numbers of sequences, you can also submit all of them and then get
-    all of the results later:
+    all of the results later::
 
         for i in range(numQueries):
             batcher.submitString(queries[i], None)
@@ -899,7 +903,7 @@ class BatchPredictor:
         as ``ThreadedBatchPredictor``. Creating a ``BatchPredictor`` loads up the model
         and sets memory growth right then and there.
     :param numThreads: Ignored, only present for compatibility with the API for
-        ``ThreadedBatchPredictor``. A (non-threaded)``BachPredictor`` runs its calculations
+        ``ThreadedBatchPredictor``. A (non-threaded) ``BatchPredictor`` runs its calculations
         in the main thread and will block when it's actually doing calculations.
     :param produceProfiles: Ignored, only for compatibility with ThreadedBatchPredictor.
         With a non-threaded BatchPredictor, you can choose to use getOutput() or
@@ -1229,7 +1233,7 @@ class BatchPredictor:
             rets.append(self._outQueue.pop())
             self._outWaiting -= 1
         outputWidth = rets[-1]["tileStart"] + self._outputLength
-        headProfiles = [np.zeros((outputWidth, tasks)) for tasks in self._tasksPerHead]
+        headProfiles = [np.zeros((outputWidth, tasks), dtype=PRED_T) for tasks in self._tasksPerHead]
         headNumPreds = [np.zeros((outputWidth, tasks)) for tasks in self._tasksPerHead]
         for ret in rets:
             preds = ret["preds"]
@@ -1286,11 +1290,11 @@ class ThreadedBatchPredictor:
     :param numThreads: How many predictors should be spawned?
         I recommend 2 or 3.
     :param produceProfiles: If True, then you can call getOutputProfile()
-        If False (the default), then you can only call getProfile().
+        If False (the default), then you can only call getOutput().
         You have to specify this before starting the batcher because the profile
         production is done in parallel and so this class needs to know what sort
         of output you will want so it can have it ready for you when you need it.
-    :param quiet: If True, redirect all stdout from tensorflow to the trash.
+    :param quiet: If True, redirect all stderr from tensorflow to the trash.
 
     """
 
@@ -1482,7 +1486,7 @@ class ThreadedBatchPredictor:
         """Get a single output.
 
         :return: The model's predictions.
-        :raise queue.Empty: if you try to get an output when the batcher is empty.
+        :raise IndexError: if you try to get an output when the batcher is empty.
         :rtype: ``tuple[list[LOGIT_AR_T, LOGCOUNT_T], typing.Any]``
 
         Same semantics and blocking behavior as
@@ -1512,7 +1516,7 @@ class ThreadedBatchPredictor:
         :py:meth:`BatchPredictor.getOutputProfile<bpreveal.utils.BatchPredictor.getOutputProfile>`.
         """
         assert self._produceProfiles, "Cannot getOutputProfile unless the batcher was " \
-            "configured with produceProfile=True."
+            "configured with produceProfiles=True."
         nextQueueIdx = self._outQueueOrder.pop()
         if self._outQueues[nextQueueIdx].empty():
             if self._inFlight:

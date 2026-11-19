@@ -42,6 +42,9 @@ class H5BatchGenerator(keras.utils.Sequence):
         # The shape of the sequence dataset is
         # (numRegions x (inputLength + jitter*2 x NUM_BASES))
         self.fullSequences = np.array(dataH5["sequence"], dtype=ONEHOT_T)
+        assert self.fullSequences.shape[1] == inputLength + 2 * maxJitter, \
+            f"Sequence dataset has shape {self.fullSequences.shape} but should have "\
+            f"width {inputLength + 2 * maxJitter}"
         self.numRegions = self.fullSequences.shape[0]
         # The shape of the profile is
         # (num-heads) x (numRegions x (outputLength + jitter*2) x numTasks)
@@ -50,24 +53,39 @@ class H5BatchGenerator(keras.utils.Sequence):
         self.fullData = []
         for i, curHead in enumerate(headList):
             logUtils.debug(f"Loading data for {curHead["head-name"]}")
-            self.fullData.append(np.array(dataH5[f"head_{i}"],
-                                          dtype=PRED_T))
+            headData = np.array(dataH5[f"head_{i}"])
+            assert headData.shape[1] == outputLength + 2 * maxJitter,
+                f"Profile dataset has shape {headData.shape} but should have "\
+                f"width {outputLength + 2 * maxJitter}"
+            self.fullData.append(headData, dtype=PRED_T))
         self.loadData()
         self.addMeanCounts()
         logUtils.info("Batch generator initialized.")
 
     def addMeanCounts(self) -> None:
         """For all heads, calculate the average number of reads over all regions.
-
+        #ifdef MAN_PAGE
         In the BPNet paper, it was shown that λ½ = ĉ/2, where ĉ is the average
         number of counts in each region, and if that value of λ is used in as the
         counts loss weight, then the profile and counts losses will be given equal weight.
+        #else
+        In the BPNet paper, it was shown that :math:`\lambda_{1/2} =\hat{c}/2`, where
+        :math:`\hat{c}` is the average
+        number of counts in each region, and if that value of :math:`\lambda{}` is used in as the
+        counts loss weight, then the profile and counts losses will be given equal weight.
+        #endif
 
         For each head in self.headList, adds a new field INTERNAL_mean-counts that
         contains the average counts over the output windows.
+        #ifdef MAN_PAGE
         For a target counts loss weight fraction f, you can calculate an initial λ value
         for the counts loss based on:
         λ = f * ĉ
+        #else
+        For a target counts loss weight fraction f, you can calculate an initial :math:`\lambda{}` value
+        for the counts loss based on:
+        :math:`\lambda = f * \hat{c}`
+        #endif
         """
         for i, head in enumerate(self.headList):
             if self.maxJitter > 0:

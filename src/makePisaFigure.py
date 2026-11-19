@@ -28,7 +28,7 @@ Parameter notes
     Default: width 7, height 5.
 
 ``dpi``
-    (optional) Only relevant when you render to a png, this determines the resolution.
+    (optional) Only relevant when you render to a file, this determines the resolution.
     Default: 300
 
 ``transparent``
@@ -49,6 +49,7 @@ import time
 import matplotlib.pyplot as plt
 from bpreveal import plotting
 from bpreveal import logUtils
+import bpreveal.schema
 import bpreveal
 from bpreveal.internal import interpreter
 from bpreveal import colors
@@ -97,6 +98,7 @@ def main() -> None:
     """A zero-argument wrapper around the main function."""
     config = interpreter.evalFile(sys.argv[1])
     assert isinstance(config, dict)
+    bpreveal.schema.makePisaFigure.validate(config)
     makePisaFigure(config)
 
 

@@ -27,7 +27,7 @@ class FixLossCallback(Callback):
     loss value that this function stuffs into the logs dictionary.
 
     .. note::
-        This must be the *first* callback when you compile your model.
+        This must be the *first* callback when you fit your model.
 
     """
 
@@ -105,29 +105,37 @@ class FixLossCallback(Callback):
 
 
 class ApplyAdaptiveCountsLoss(Callback):
-    """Implements the adaptive counts loss algorithm.
+    r"""Implements the adaptive counts loss algorithm.
 
     This updates the counts loss weights in your model on the fly, so that you can specify a
     target fraction of the loss that is due to counts, and the model will automatically update
     the weight. It currently does not update profile weights, so you can't yet automatically
     balance the losses in a multitask model.
     (You can still manually specify them in the config json, of course!)
-
-    :param heads: Is straight from the json, except with "INTERNAL_counts-loss-weight-variable"
+    #ifdef MAN_PAGE
+    :param heads: Is straight from the json, except with "INTERNAL_λ-variable"
         entries in each head. If present, these variables are the Keras Variables that contain the
         loss weights. These will be updated in this callback.
+    #else
+    :param heads: Is straight from the json, except with :math:`\tt INTERNAL\_\lambda{}\text{-}variable`
+        entries in each head. If present, these variables are the Keras Variables that contain the
+        loss weights. These will be updated in this callback.
+    #endif
     :param aggression: A number from 0 to 1.
     :param lrPlateauCallback: The learning rate plateau callback that your model is going to use.
     :param earlyStopCallback: The early stopping callback that your model is going to use.
     :param checkpointCallback: The checkpoint callback that your model is going to use.
 
 
-    ``aggression`` determines how aggressively the counts loss
-    will be re-weighted. Lower values indicate slower changes, and a value of 1.0 means that
-    the old loss should be completely discarded at each iteration.
-    (If the newly calculated loss weight is ever off by over a factor of two, it's clamped to
-    be exactly twice (or half) of the old weight, so that gross instability in the early stages
-    doesn't cause the model to explode.)
+    ``aggression`` determines how aggressively the counts loss will be
+    re-weighted. Lower values indicate slower changes, and a value of 1.0 means
+    that the old loss should be completely discarded at each iteration. In the
+    first two epochs, the aggression is always 1.0 and then it switches to the
+    user-provided aggression. If the newly calculated loss weight is ever off
+    by over a factor of two (or ten in the first two epochs), it's clamped to
+    be exactly twice (or half, or 10 times, or one tenth) of the old weight, so
+    that gross instability in the early stages doesn't cause the model to
+    explode.)
 
     The three callbacks are the others used in the model, and the model should run them BEFORE
     this callback is executed.
@@ -138,7 +146,7 @@ class ApplyAdaptiveCountsLoss(Callback):
     .. note::
         Since Keras 3.0 doesn't separate out multiple components of the loss and also it lies
         about the values of loss functions, you *must* include a
-        :py:class:`FixLossCallback<bpreveal.losses.FixLossCallback>` callback in your callback
+        :py:class:`FixLossCallback<bpreveal.callbacks.FixLossCallback>` callback in your callback
         array and it *must* be the first callback.
     """
 
@@ -174,7 +182,8 @@ class ApplyAdaptiveCountsLoss(Callback):
         :param logs: Ignored.
 
         At the beginning of training, see which heads are using adaptive weights.
-        For those heads, load in an initial guess for λ based on the BPNet heuristic.
+        For those heads, load in an initial guess for λ based on a heuristic of
+        multiplying the mean counts by 37.
         """
         del logs
         for head in self.heads:
@@ -359,7 +368,7 @@ class ApplyAdaptiveCountsLoss(Callback):
                 else:
                     # Jump early in training.
                     newλ = correctedλ
-                # If the weight would change by more than a factor of aggression, clamp it down.
+                # If the weight would change by more than a factor of threshold, clamp it down.
                 threshold = 2 if epoch > 1 else 10
                 if (max(newλ, curλ) / min(newλ, curλ)) > threshold:
                     logUtils.debug(f"Large λ change detected. Old: {curλ}, new {newλ}")
@@ -375,7 +384,7 @@ class ApplyAdaptiveCountsLoss(Callback):
                     if threshold == 10:
                         # We jumped and had a large threshold - user should choose
                         # a better counts weight.
-                        if epoch == 1:
+                        if epoch == 0:
                             logUtils.warning(f"A large λ change was detected on the first epoch. "
                                              "Consider changing the starting counts-loss-weight "
                                              f"for head {head["head-name"]} to a value near "
@@ -754,10 +763,13 @@ def getCallbacks(earlyStop: int, outputPrefix: str, plateauPatience: int, heads:
         batches there will be.
     :param valBatchGen: The batch generator for validation. Just used to see how many
         batches there will be.
-    :return: A list of Keras callbacks that you should use to train your model.
+    :return: A tuple of Keras callbacks that you should use to train your model.
 
     The returned callbacks are:
 
+    fixLossCallback
+        Called first, replaces the loss values reported by Keras with ones compatible
+        with downstream tools.
     EarlyStopping
         Stop training if the validation loss hasn't improved for a while.
     ModelCheckpoint

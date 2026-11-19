@@ -70,6 +70,7 @@ class CrashQueue:
 
         :param timeout: The number of seconds to wait before raising an exception.
             If omitted, the timeout given in the initializer.
+        :raise queue.Empty: if the timeout expires.
         :return: The object from the queue.
         """
         if timeout is None:

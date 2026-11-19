@@ -25,13 +25,12 @@ def linearRegression(**kwargs) -> Callable:
     Note that although this is a function, it behaves like a normal Keras layer class
     and you create it like this::
 
-        regression = bpreveal.layers.LinearRegression(name="oct4_regression")(regressionInput)
+        regression = bpreveal.layers.linearRegression(name="oct4_regression")(regressionInput)
 
 
     :param kwargs: Passed to the keras Layer initializer.
     :return: A function that you can call with a Keras layer as input, like a normal
         Keras Layer class.
-    :rtype: A function taking a tensor and returning a tensor.
     """
     def layer(inputs):  # noqa
         """The function that will be run to build the layer.
@@ -43,16 +42,19 @@ def linearRegression(**kwargs) -> Callable:
         """
         regName = kwargs.get("name", "linReg")
         # Make the layer a (none, length, 1) shape tensor. # noqa
-        reshaped = Reshape((-1, 1), name=regName + "_r1")(inputs)
+        kwargs["name"] = regName + "_r1"
+        reshaped = Reshape((-1, 1), **kwargs)(inputs)
         # A convolution is a multiplication if you think about it wrong enough.
         # x ★ y = x * y if y ∈ R¹
         # and the Conv1D layer includes bias, so that's where the +b comes from.
+        kwargs["name"] = regName + "_conv"
         convolved = Conv1D(filters=1,
                            kernel_size=1,
                            kernel_initializer="Ones",
-                           name=regName + "_conv")(reshaped)
+                           **kwargs)(reshaped)
         # Restore the original shape.
-        unreshaped = Reshape(inputs.shape[1:], name=regName + "_r2")(convolved)
+        kwargs["name"] = regName + "_r2"
+        unreshaped = Reshape(inputs.shape[1:], **kwargs)(convolved)
         logUtils.debug(f"Built regression layer '{regName}' with output shape {inputs.shape[1:]}.")
         return unreshaped
     return layer
@@ -93,7 +95,7 @@ if SPHINX_BUILD:
 else:
     @keras.saving.register_keras_serializable(package="bpreveal", name="CountsLogSumExp")
     class CountsLogSumExp(Layer):
-        """A simple layer that wraps keras.ops.logaddexp."""
+        """A simple layer that implements keras.ops.logaddexp but is shap-compatible."""
 
         def call(self, inp1, inp2):  # noqa
             """Calculate logsumexp.

@@ -123,6 +123,10 @@ class H5Writer:
     :param fname: The name of the hdf5 file to save.
     :param numHeads: The total number of heads for this model.
     :param numPredictions: How many total predictions will be made?
+    :param genomeFname: If provided, used to load coordinate information
+        in the h5.
+    :param config: A string giving the configuration that was used
+        to run the program. This will be stored in the h5.
 
     """
 

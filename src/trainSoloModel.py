@@ -74,7 +74,7 @@ batch-size
     won't fit on the GPU and if you make it too small your network will take an
     eternity to train. I like 64 or so.
 
-learning-rate determines
+learning-rate
     Sets how aggressive the optimizer will be as the network trains. 0.004 is a
     good bet. (Note that the LR will decrease during training because of the
     plateau patience.)
@@ -97,8 +97,8 @@ output-length
     The length of the predicted profile. This is usually on the order of 1000.
 
 model-name
-    A string that is stored along with the model. BPReveal does not use it
-    internally.
+    (UNUSED) A future-proofing argument that will determine non-architectural
+    model options. Currently ignored.
 
 model-args
     (UNUSED) A future-proofing argument. If there is a new feature added to a
@@ -113,13 +113,13 @@ filters
 
 input-filter-width
     The size of the very first motif-scanning layer in BPNet. Lately, there's
-    been a trend of making this small, on the order of 7.
+    been a trend of making this small, on the order of 7. Must be odd.
 
 output-filter-width
     The width of the very last convolution, the one that actually results in
     the predicted profile. This layer is placed at the very bottom of the
     dilated layers. I use a width of 75, but many people use smaller output
-    widths, on the order of 25.
+    widths, on the order of 25. Must be odd.
 
 max-jitter
     The maximum allowed shifting of the regions. This random shifting is

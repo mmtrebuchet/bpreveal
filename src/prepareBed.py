@@ -30,7 +30,7 @@ max-quantile, min-quantile
     threshold which regions are included in the output.
     First, all of the counts in the given regions are computed (which takes
     a while!), and then the given quantile is computed.
-    All regions exceeding that value are not included in the output files.
+    All regions outside these bounds are not included in the output files.
 
 max-counts, min-counts
     Similarly, if max and min counts are given, all regions having more
@@ -41,7 +41,7 @@ negative-set-quantile
     to reject the boring stuff. But you still want
     a few low-occupancy examples left so that the model can have enough examples to learn
     what boring regions look like.
-    While ``min-quantile`` is a hard cutoff, `negative-set-quantile` will allow
+    While ``min-quantile`` is a hard cutoff, ``negative-set-quantile`` will allow
     a few regions to slip through. (The fraction that make it is given by
     ``negative-set-include-fraction``.)
     You still need to include either ``min-quantile`` or ``min-counts`` in your
@@ -52,11 +52,11 @@ negative-set-quantile
 negative-set-include-fraction
     In the regions that are below ``negative-set-quantile``, what fraction
     of them should wind up in the training data anyway? For example, if you
-    want 10 percent of your samples to be negative regions, and you have
-    ``min-quantile`` = 0.1 and ``negative-set-quantile`` = 0.3, then
-    you'd set ``negative-set-include-fraction`` to 0.5, since 20 percent
-    of the reads will fall between the 0.1 and 0.3 quantile and you want
-    half of them.
+    set ``min-quantile`` = 0.1 and ``negative-set-quantile`` = 0.3, then
+    set ``negative-set-include-fraction`` to 0.5, you are saying that you
+    want all the regions above 0.3 and half of the regions between 0.1 and 0.3.
+    So the negative set would comprise 0.1 / (0.7 + 0.1) = 12.5% of the
+    training data.
 
 output-prefix
     Specifies the base name for the output bed files. You can use either
@@ -71,8 +71,8 @@ output-train, output-val, output-test
     will be written to these three files, respectively.
 
 regions
-    Needed for splits by chromosome or by regex. This is a bed file of every
-    possible region that you might want to train on.
+    Needed for splits by chromosome or by regex. This is a list of bed files
+    containing every possible region that you might want to train on.
 
 train-chroms, val-chroms, test-chroms
     Split up your input regions by chromosome.
@@ -94,7 +94,7 @@ remove-overlaps
     like to exclude overlapping regions.
     This is done by resizing all regions down to
     ``overlap-max-distance``, and then, if multiple regions have an
-    overlap, one is deleted at random.
+    overlap, one is kept at random.
     If ``remove-overlaps`` is ``false``, then
     it is an error to set ``overlap-max-distance``.
 
@@ -136,7 +136,7 @@ it check to see if you have flipped some columns in your input file.
 History
 -------
 
-The old ``bigwigs`` format was deprecated in BPReveal 4.0.0 and was
+The old ``bigwigs`` format was deprecated in BPReveal 3.3 and was
 removed in BPReveal 6.0.0
 
 The ``remove-overlaps`` field became mandatory in BPReveal 3.0.0.
@@ -348,7 +348,7 @@ def removeOverlaps(config: dict, regions: pybedtools.BedTool,
     """
     # Resize the regions down to the minimum size.
     resizedRegions = regions.each(resize,
-                                  config["resize-mode"],
+                                  "center",
                                   config["overlap-max-distance"], genome).saveas()
     # The algorithm here requires that the regions be sorted.
     sortedRegions = sortBed(resizedRegions)

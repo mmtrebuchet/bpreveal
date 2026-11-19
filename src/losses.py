@@ -43,7 +43,7 @@ def multinomialNll(trueCounts: tf.Tensor, logits: tf.Tensor) -> float:
 def weightedMse(weightTensor: tf.Variable) -> Callable:
     """Loss for the adaptive counts loss weight.
 
-    Given a weight tensor (a tensorflow Variable of shape (1,))
+    Given a weight tensor (a scalar Keras/TensorFlow Variable)
     return a loss function that calculates mean square error and multiplies
     the error by the weight. This is used to implement the automatic
     counts weight algorithm.
@@ -61,7 +61,8 @@ def weightedMse(weightTensor: tf.Variable) -> Callable:
 
         :param yTrue: The actual observed logcounts
         :param yPred: The predicted logcounts
-        :return: The mean squared error between yTrue and yPred
+        :return: The mean squared error between yTrue and yPred,
+            multiplied by the loss weight
         """
         squaredDiff = ops.square(yTrue - yPred)
         mse = ops.mean(squaredDiff, axis=-1)

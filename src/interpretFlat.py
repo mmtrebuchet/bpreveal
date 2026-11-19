@@ -42,8 +42,13 @@ coordinates, genome, bed-file
     and genome fasta. This means that you can use
     :py:mod:`shapToBigwig<bpreveal.shapToBigwig>` even though the sequences
     don't come from a real genome. In this case, the output hdf5 will contain
-    all of the usual coordinate datasets in addition to the ``description``
+    all of the usual coordinate datasets in addition to the ``descriptions``
     dataset that you usually get for interpreting from a fasta file.
+    Unlike providing a bed file and genome as the source of sequences to interpret,
+    the coordinates in this bed file should be the INPUT coordinates, and so
+    each region should have length `input-length`. In effect, the bed file
+    should match the fasta file exactly, since the sequences in the fasta are
+    also `input-length` long.
 
 heads
     This parameter is the *total* number of heads that the model has.
@@ -101,6 +106,9 @@ descriptions
     provided (and not a fasta), then this is a list of the names present in
     that bed file. This list has shape ``(num-regions,)``. If the bed file does
     not contain a name column, the default ``"."`` will be used.
+    Note that this is stored as compressed fixed-length strings. Read the whole
+    dataset in at once if you're going to work with it to avoid repeated
+    decompression calls.
 
 
 metadata
@@ -190,7 +198,7 @@ from bpreveal.internal import interpreter
 def profileMetric(headID: int, taskIDs: list[int]) -> Callable:
     """A metric to extract the profile spikiness from a given head and list of tasks.
 
-    :param headID: The head number that you want counts for.
+    :param headID: The head number that you want to explain.
     :param taskIDs: The tasks within this head that you want included in the metric.
         For most uses, this would be all of the tasks. For example, a two-task head would
         use ``taskIDs = [0,1]``.

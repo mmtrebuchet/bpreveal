@@ -390,6 +390,8 @@ def buildConfig(oldConfig: dict) -> dict:  # pylint: disable=too-many-branches
             newConfig["pisa"]["values"].shape[1])
     elif "sequence" in oldCoords:
         newCoords["sequence"] = oldCoords["sequence"]
+    else:
+        newCoords["sequence"] = "N" * newConfig["pisa"]["values"].shape[1]
     return newConfig
 
 

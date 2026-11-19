@@ -69,7 +69,7 @@ def _loggerFindCaller(stack_info=False, stacklevel=1):  # pylint: disable=invali
 
 
 def getLogger() -> _logging.Logger:
-    """Return TF logger instance.
+    """Return BPReveal logger instance.
 
     :return: An instance of the Python logging library Logger.
 
@@ -114,13 +114,13 @@ def getLogger() -> _logging.Logger:
         if _BPREVEAL_LOGGER:
             return _BPREVEAL_LOGGER
 
-        # Scope the TensorFlow logger to not conflict with users' loggers.
+        # Scope the logger to not conflict with users' loggers.
         logger = _logging.getLogger("BPReveal")
         logger.propagate = False
         # Override findCaller on the logger to skip internal helper functions
         logger.findCaller = _loggerFindCaller
 
-        # Don't further configure the TensorFlow logger if the root logger is
+        # Don't further configure the logger if the root logger is
         # already configured. This prevents double logging in those cases.
         if not logger.handlers:
             # Determine whether we are in an interactive environment
@@ -247,7 +247,7 @@ def logFirstN(level: int, msg: str, n: int, *args: list) -> None:
 
     :param level: The level at which to log.
     :param msg: The message to be logged.
-    :param n: The number of times this should be called before it is logged.
+    :param n: The number of times this should be called before going quiet.
     :param args: The args to be substituted into the msg.
     """
     token = msg % args
