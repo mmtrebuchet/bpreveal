@@ -59,6 +59,7 @@ is an error because the call to the outer lambda attempted to specify ``x``.
 """
 import ast
 import math
+import string
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, TypeAlias, Union
 # pylint: disable=consider-alternative-union-syntax
@@ -316,7 +317,7 @@ def _evalAttr(value: ast.expr, attr: str, env: ENV_T) -> EVAL_RET_T:
                 raise SyntaxError(f"Expected a str for format, not {evalValue}")
             # Check for parameter access in format strings - a potential security
             # boo-boo.
-            fields = string.Formatter.parse(evalValue)
+            fields = string.Formatter().parse(evalValue)
             for f in fields:
                 fieldName = f[1]
                 if fieldName is not None and ("." in fieldName or "[" in fieldName):

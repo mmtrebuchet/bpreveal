@@ -38,7 +38,8 @@ def getParser() -> argparse.ArgumentParser:
         help="(optional) Don't include loss plots from these components of the loss. "
              "Specified as a regex, may be specified multiple times.",
         nargs="+",
-        type=str)
+        type=str,
+        default=[])
     parser.add_argument(
         "--start-from",
         help="(optional) Instead of starting at epoch 0, start at epoch N",
