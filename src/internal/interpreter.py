@@ -168,7 +168,7 @@ def _evalBinary(left: ast.expr, op: ast.operator,  # pylint: disable=too-many-re
     lhs = evalAstRaw(left, env)
     rhs = evalAstRaw(right, env)
     allowedTypes = (int, float, bool, str)
-    if not (isinstance(lhs, allowedTypes) and isinstance(rhs, allowedTypes):
+    if not (isinstance(lhs, allowedTypes) and isinstance(rhs, allowedTypes)):
         raise SyntaxError("Cannot use unsupported type with binary operators.")
     match op:
         case ast.Add():
@@ -263,7 +263,7 @@ def _evalListComp(elt: ast.expr, generators: list[ast.comprehension],
     env = env.copy()
     ret = []
     gen = generators[0]
-    if not isinstance(gen.target, ast.Name)
+    if not isinstance(gen.target, ast.Name):
         raise SyntaxError(f"Need a name as target of list comp, not {gen.target}")
     target = gen.target.id
     iterable = evalAstRaw(gen.iter, env)
@@ -288,7 +288,7 @@ def _evalDictComp(key: ast.expr, value: ast.expr, generators: list[ast.comprehen
     env = env.copy()
     ret = {}
     gen = generators[0]
-    if not isinstance(gen.target, ast.Name)
+    if not isinstance(gen.target, ast.Name):
         raise SyntaxError(f"Need a name as target of list comp, not {gen.target}")
     target = gen.target.id
     iterable = evalAstRaw(gen.iter, env)

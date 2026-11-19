@@ -53,11 +53,11 @@ class H5BatchGenerator(keras.utils.Sequence):
         self.fullData = []
         for i, curHead in enumerate(headList):
             logUtils.debug(f"Loading data for {curHead["head-name"]}")
-            headData = np.array(dataH5[f"head_{i}"])
-            assert headData.shape[1] == outputLength + 2 * maxJitter,
+            headData = np.array(dataH5[f"head_{i}"], dtype=PRED_T)
+            assert headData.shape[1] == outputLength + 2 * maxJitter, \
                 f"Profile dataset has shape {headData.shape} but should have "\
                 f"width {outputLength + 2 * maxJitter}"
-            self.fullData.append(headData, dtype=PRED_T))
+            self.fullData.append(headData)
         self.loadData()
         self.addMeanCounts()
         logUtils.info("Batch generator initialized.")

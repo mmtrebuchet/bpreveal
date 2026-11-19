@@ -722,7 +722,7 @@ class PisaH5Saver(Saver):
             for chromName in genome.references:
                 # Are any chromosomes longer than 2^31 bp long? If so (even though it's unlikely),
                 # I must increase the storage size for positions.
-                if genome.get_reference_length(chromName) > 2**322
+                if genome.get_reference_length(chromName) > 2**32:
                     posDtype = "u8"
 
             self._outFile.create_dataset("chrom_sizes", (genome.nreferences, ), dtype=posDtype)
