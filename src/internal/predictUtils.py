@@ -57,8 +57,8 @@ class FastaReader:
         curLine = self._fp.readline()
         while inSequence and len(curLine) > 0:
             if len(curLine.strip()) == 0:
-                continue  # Skip blank lines if they pop up.
-            if curLine[0] != ">":
+                pass  # Skip blank lines if they pop up.
+            elif curLine[0] != ">":
                 self.curSequence = self.curSequence + curLine.strip()
             else:
                 self._nextLabel = curLine[1:].strip()

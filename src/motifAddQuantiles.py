@@ -291,9 +291,9 @@ def writeTsv(records: list[dict], fieldNames: list[str], fname: str) -> None:
     :param fieldNames: A collection of strings, the column names for the TSV.
     :param fname: The file name to be written.
     """
-    with open(fname, "w", newline="", lineterminator="\n") as fp:
+    with open(fname, "w", newline="") as fp:
         writer = csv.DictWriter(fp, fieldnames=fieldNames, extrasaction="ignore",
-                                delimiter="\t")
+                                delimiter="\t", lineterminator="\n")
         writer.writeheader()
         for r in records:
             writer.writerow(r)
@@ -363,7 +363,7 @@ def main() -> None:
     # Now we just have to write the records out.
     uniqueSeqletFields = seqletFields + [w for w in writeNames if w not in seqletFields]
     logUtils.info("Writing annotated seqlet tsv")
-    writeTsv(seqletRecords, uniqueFields, seqletOutFname)
+    writeTsv(seqletRecords, uniqueSeqletFields, seqletOutFname)
     logUtils.info("Writing annotated scan tsv")
     uniqueScanFields = scanFields + [w for w in writeNames if w not in scanFields]
     writeTsv(scanRecords, uniqueScanFields, scanOutFname)

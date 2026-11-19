@@ -129,6 +129,7 @@ def main() -> None:
     else:
         lossTypes = []
         for lt in history.keys():
+            skip = False
             for excl in args.exclude:
                 if re.search(excl, lt):
                     skip = True

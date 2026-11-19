@@ -313,13 +313,13 @@ def _evalAttr(value: ast.expr, attr: str, env: ENV_T) -> EVAL_RET_T:
     match attr:
         case "format":
             if not isinstance(evalValue, str):
-                raise SyntaxError(f"Expected a str for format, not {envValue}")
+                raise SyntaxError(f"Expected a str for format, not {evalValue}")
             # Check for parameter access in format strings - a potential security
             # boo-boo.
-            fields = evalValue.Formatter.parse()
+            fields = string.Formatter.parse(evalValue)
             for f in fields:
                 fieldName = f[1]
-                if "." in fieldName or "[" in fieldName:
+                if fieldName is not None and ("." in fieldName or "[" in fieldName):
                     raise SyntaxError("Cannot include attributes or indexing in format strings.")
             return lambda args: evalValue.format(*args)
         case _:
