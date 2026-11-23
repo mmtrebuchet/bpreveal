@@ -8,7 +8,7 @@ You can get your own copy of BPReveal from the project's
 `GitHub page <https://github.com/mmtrebuchet/bpreveal>`_.
 
 It also incorporates a new interpretation tool, called :doc:`PISA<_generated/pisa>`
-(Pairwise Interaction Shap Analysis) that lets you view a two-dimensional map of cause
+(Pairwise Influence by Sequence Attribution) that lets you view a two-dimensional map of cause
 and effect over a region.
 
 For a summary of the components of BPReveal, see :doc:`Programs<_generated/programs>`.
@@ -44,6 +44,7 @@ program, for example.
 * Giorgio Ravanelli
 * Patrick Moeller
 * Samuel Campbell
+* Fahad Kamulegeya
 * Anshul Kundaje, Ph.D.
 * Julia Zeitlinger, Ph.D.
 

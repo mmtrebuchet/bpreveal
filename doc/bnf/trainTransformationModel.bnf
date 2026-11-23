@@ -14,7 +14,7 @@
         "early-stopping-patience" : <integer>,
         "batch-size" : <integer>,
         "learning-rate" : <number>,
-        "learning-rate-plateau-patience" : <integer>
+        "learning-rate-plateau-patience" : <integer>,
         "solo-model-file" : <file-name>,
         "input-length" : <integer>,
         "output-length" : <integer>,

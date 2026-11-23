@@ -7,6 +7,7 @@
         "genome": {"type": "string"},
         "bed-file": {"type": "string"},
         "fasta-file": {"type": "string"},
+        "model-file": {"type": "string"},
         "sequence-fasta": {"type": "string"},
         "input-length": {"type": "integer"},
         "output-length": {"type": "integer"},
@@ -20,7 +21,7 @@
         "verbosity": {"$ref": "/schema/base#/definitions/verbosity"}
     },
     "required": ["input-length", "output-length", "head-id", "task-id",
-        "output-h5", "num-shuffles", "verbosity"],
+        "output-h5", "num-shuffles", "verbosity", "model-file"],
     "oneOf": [
         {
             "required": ["genome", "bed-file"],

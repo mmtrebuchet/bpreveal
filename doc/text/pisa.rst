@@ -6,8 +6,8 @@ The traditional method of interpretation of BPNet models asks the question,
 "How is it that this base here affects some readout over this window?",
 where the readout is a single scalar value calculated over an entire prediction
 window.
-If our readout is counts, then we are calculating how much each input base
-contributed to the total counts over our prediction window.
+If our readout is log-counts, then we are calculating how much each input base
+contributed to the log of the total counts over our prediction window.
 For profile, we calculate a weighted mean-normalized logit value (as was done in
 the original BPNet paper).
 In this way, each base gets a single scalar value for how it contributed to the
@@ -70,8 +70,9 @@ With shapley values, we are guaranteed that they will get the same score:
 
 The third property turns out to be very important in performing PISA on
 bias-corrected models.
-The combined model uses a simple sum to combine the logits from the solo model
-and the residual model, so :math:`v_{combined}(S) = v_{solo}(S) + v_{residual}(S)`.
+The combined model uses a simple sum to combine the logits from the
+transformation model and the residual model, so
+:math:`v_{combined}(S) = v_{transformation}(S) + v_{residual}(S)`.
 Shapley values preserve this linearity, ensuring that it's meaningful to look
 at PISA plots of a residual model:
 
@@ -88,6 +89,14 @@ readout, its :math:`\phi` values should be zero. So it is:
     \bigl( v(K \cup \{i\}) = v(K)\bigr)\Bigr)
     \\
     \implies \phi_i(v) = 0
+
+
+.. note::
+
+   The DeepShap library that we use provides approximations to Shapley values and so
+   these properties may not hold exactly for PISA values. Still, these properties
+   of exact Shapley values are helpful for understanding what PISA values are telling
+   you about your system.
 
 ..
     Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.

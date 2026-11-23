@@ -60,8 +60,8 @@ These are the tools that you'll use after you've trained your models.
 
 :py:mod:`makePisaFigure<bpreveal.makePisaFigure>`
     Generates a handsome-looking PISA graph or plot. This is a thin wrapper around
-    :py:func:`plotting.pisaPlot<bpreveal.plotting.pisaPlot>` and
-    :py:func:`plotting.pisaGraph<bpreveal.plotting.pisaGraph>`.
+    :py:func:`plotting.plotPisa<bpreveal.plotting.plotPisa>` and
+    :py:func:`plotting.plotPisaGraph<bpreveal.plotting.plotPisaGraph>`.
 
 Looking for motifs
 ''''''''''''''''''

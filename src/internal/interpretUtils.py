@@ -983,6 +983,7 @@ class FlatBedGenerator(Generator):
             raise StopIteration()
         r = self.shapTargets[self.readHead]
         padding = (self.inputLength - self.outputLength) // 2
+        assert r.end - r.start == self.outputLength, f"Region {r} has wrong length."
         startPos = r.start - padding
         endPos = startPos + self.inputLength
         seq = self.genome.fetch(r.chrom, startPos, endPos)
@@ -1270,6 +1271,8 @@ class _ShapBatcher:
 
         :param modelInputs: The inputs to the model. modelInputs[0] will be the OHE input sequence.
         :return: A list of one item, that item is all of the shuffled sequences.
+
+        This function is deterministic - the rng is always seeded with the same number.
         """
         if self.kmerSize == 1:
             rng = np.random.default_rng(seed=355687)

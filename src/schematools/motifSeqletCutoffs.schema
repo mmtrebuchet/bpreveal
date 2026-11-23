@@ -13,7 +13,7 @@
                 "seq-match-quantile": {"$ref": "/schema/base#/definitions/fraction-or-null"},
                 "contrib-match-quantile": {"$ref": "/schema/base#/definitions/fraction-or-null"},
                 "contrib-magnitude-quantile": {"$ref": "/schema/base#/definitions/fraction-or-null"},
-                "trim-threshold": {"$ref": "/schema/base#/definitions/fraction-or-null"},
+                "trim-threshold": {"$ref": "/schema/base#/definitions/fraction"},
                 "trim-padding": {"type": "integer"},
                 "background-probs": {
                     "oneOf": [

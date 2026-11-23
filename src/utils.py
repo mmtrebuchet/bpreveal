@@ -443,7 +443,7 @@ def writeBigwig(bwFname: str, chromDict: dict[str, np.ndarray] | None = None,
         chromDict = blankChromosomeArrays(bwHeader=chromSizes)
         for i, r in enumerate(regionList):
             chrom, start, end = r
-            chromDict[chrom][start:end] = regionData[i]
+            chromDict[chrom][start:end, 0] = regionData[i]
     else:
         chromSizes = {}
         for c in chromDict.keys():

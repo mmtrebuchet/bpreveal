@@ -102,7 +102,8 @@ def build() -> None:
         fp.write("}\n")
         fp.write('"""A mapping from a string naming a BPReveal program to '
                  "the corresponding schema.\n\n"
-                 'Usage::\n\n    schemaMap["prepareBed"](configJson)\n\n:meta hide-value:"""\n')
+                 'Usage::\n\n    schemaMap["prepareBed"].validate(configJson)\n\n'
+                 ':meta hide-value:"""\n')
 
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ This defines five terms: ``<animal>``, ``<possibly-plural-animal>``,
 ``<action>``, ``<list-of-actions>``, and ``<sentence>``.
 We can then use this to ask whether a string of letters is
 a valid sentence. ``feed the dog`` would not be, but
-``You should feed the cat.`` is, as is ``You should feed and pet and feed the dogs``.
+``You should feed the cat.`` is, as is ``You should feed and pet and feed the dogs.``.
 
 The pipe character, ``|`` indicates "or". So the term ``<animal>`` can be
 either the string ``dog`` or the string ``cat``, but not both, and nothing else.

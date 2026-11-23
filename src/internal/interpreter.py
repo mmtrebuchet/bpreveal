@@ -105,6 +105,8 @@ class Closure:
             # We have defaults that are being overridden.
             if self.usingLetrec:
                 raise SyntaxError("Cannot override default params when one is a lambda.")
+        if len(argList) > len(self.args.args):
+            raise SyntaxError("Too many arguments to closure.")
         if len(kwargs) > 0:
             raise SyntaxError("Keyword arguments are not supported for closures.")
 
@@ -321,6 +323,10 @@ def _evalAttr(value: ast.expr, attr: str, env: ENV_T) -> EVAL_RET_T:
             for f in fields:
                 fieldName = f[1]
                 if fieldName is not None and ("." in fieldName or "[" in fieldName):
+                    raise SyntaxError("Cannot include attributes or indexing in format strings.")
+                formatSpec = f[2]
+                if formatSpec is not None and ("." in formatSpec or "[" in formatSpec \
+                                               or "{" in formatSpec):
                     raise SyntaxError("Cannot include attributes or indexing in format strings.")
             return lambda args: evalValue.format(*args)
         case _:

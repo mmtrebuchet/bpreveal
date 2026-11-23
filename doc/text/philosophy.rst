@@ -53,9 +53,13 @@ be added to the integration test suite.
 
 BPReveal uses normal semantic versioning. Major versions may introduce
 backwards-incompatible behavior to the CLI and any part of the API. Only
-major versions can alter the structure of files on disk.
+major versions can introduce backwards-incompatible changes to the structure
+of files on disk.
 Minor versions may introduce breaking changes only to parts of the API
-that are not intended for external use.
+that are not intended for external use. They may change the format of files
+on disk, but these changes will be backwards-compatible.
+Minor versions may also introduce breaking changes if the previous behavior
+was a bug.
 Patches are only for bug fixes.
 
 

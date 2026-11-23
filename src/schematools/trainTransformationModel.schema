@@ -31,7 +31,8 @@
                 "learning-rate-plateau-patience", "solo-model-file",
                 "input-length", "output-length", "profile-architecture",
                 "counts-architecture"],
-            "not": {"required": ["architecture", "transformation-model"]}
+            "not": {"anyOf": [{"required": ["transformation-model"]},
+                              {"required": ["architecture"]}]}
         },
         "heads": {
             "type": "array",

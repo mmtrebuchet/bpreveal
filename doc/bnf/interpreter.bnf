@@ -16,10 +16,15 @@
   | lambda <formals>: <expression>
   | <expression>(<list-of-expression>)
   | <list-of-character>
+  | <expression> if <expression> else <expression>
 
 <comprehension-suite> ::=
-    for <list-of-character> in <expression> « if <expression>»
+    for <list-of-character> in <expression> «<comprehension-if>»
   | <comprehension-suite> <comprehension-suite>
+
+<comprehension-if> ::=
+    if <expression>
+  | if <expression> <comprehension-if>
 
 <list-of-dict-elems> ::=
     <empty>
@@ -46,11 +51,10 @@
   | <expression> or <expression>
 
 <bin-op-expr> ::=
-    <expression> ** <expression>
-    <expression> * <expression>
-    <expression> / <expression>
-    <expression> + <expression>
-    <expression> - <expression>
+    <expression> <binary-op> <expression>
+
+<binary-op> ::=
+    ** | * | / | // | % | + | -
 
 <unary-op-expr> ::=
     - <expression>
@@ -63,4 +67,4 @@
     < | > | <= | >= | == | != | in | not in
 
 <python-literal> ::=
-    (Anything that is a literal in Python)
+    True | False | None

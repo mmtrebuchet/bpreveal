@@ -1,5 +1,19 @@
 #!/usr/bin/env python3
-"""A little program that displays progress information as a model trains."""
+"""A little program that displays progress information as a model trains.
+
+Pipe the output from training into this program for a pretty graphical
+display. This only displays what your training program logs,
+so you get batch-by-batch updates at DEBUG, epoch-by-epoch updates
+at INFO, and nothing useful at WARNING or higher.
+
+From slurm::
+
+    tail -f trainingLog.out | showTrainingProgress
+
+From a local run::
+
+    trainSoloModel train.json 2>&1 | showTrainingProgress
+"""
 import curses
 import sys
 import argparse
@@ -218,7 +232,12 @@ class Screen:
 
         :param row: What row within the window should the string start at?
         :param col: What column should the string start at?
+        #ifdef MAN_PAGE
         :param winName: Which window? One of ``SEBλMD``.
+        #else
+        :param winName: Which window? One of ``S``, ``E``, ``B``,
+            :math:`\lambda`, ``M``, or ``D``.
+        #endif
         :param text: The text to display.
         :param color: If provided, the output from ``curses.color_pair()``.
         """
@@ -273,11 +292,18 @@ class Screen:
 
     def updateStatus(self, winName: str) -> None:
         """Update the status box to indicate which area is active.
-
-        :param winName: A character, one of ``BλEMDX``
+        #ifdef MAN_PAGE
+        :param winName: A character, one of ``BλEMDX``.
             If winName is ``X`` or ``F``, starts the shutdown process.
             ``X`` indicates successful termination, ``F`` indicates that the
             end message was not seen.
+        #else
+        :param winName: A character, one of ``B``, :math:`\lambda`,
+            ``E``, ``M``, ``D``, or ``X``.
+            If winName is ``X`` or ``F``, starts the shutdown process.
+            ``X`` indicates successful termination, ``F`` indicates that the
+            end message was not seen.
+        #endif
         """
         if winName in "MD":
             self.printString(1, 1, "S", "Log")
@@ -331,7 +357,7 @@ class Screen:
         r"""Take a line from the log and put the info in the right place.
 
         :param line: A line from a BPReveal log file.
-        :return: ``True`` if more lines are expected, ``False`` if it's time to shut down.
+        :return: ``False`` if more lines are expected, ``True`` if it's time to shut down.
 
         The return value is important because a program like tail won't know that no more
         input will be added to the logs, but we can look for a line that contains
@@ -341,7 +367,7 @@ class Screen:
 
         #ifdef MAN_PAGE
 
-        ``∬INFO : 2024-02-14 13:39:11 :callbacks.py:207 :∬2∬30∬E∬ 47 /  200``
+        ``INFO : 2024-02-14 13:39:11 :callbacks.py:207 :∬2∬30∬E∬ 47 /  200``
 
         #else
 
@@ -352,7 +378,7 @@ class Screen:
 
         The entries are, in order: row, column, window, message.
         A window may be two characters, the second one being either ``H`` or ``A``,
-        meaning that the text should be shown in green or red, respectively.
+        meaning that the text should be shown in green or magenta, respectively.
 
         #ifdef MAN_PAGE
         If a line does not contain ``∬``, then it is displayed in the
@@ -420,7 +446,8 @@ def getParser() -> argparse.ArgumentParser:
                         type=int, default=0)
     parser.add_argument("--read-tty", help="Allow the program to read from a terminal. "
                         "There are no good times to use this except for debugging.",
-                        dest="readTTY")
+                        dest="readTTY",
+                        action="store_true")
     parser.add_argument("--no-debug", help="Don't show debug-level messages.",
                         dest="noDebug", action="store_true")
     parser.add_argument("--message-height", type=int,

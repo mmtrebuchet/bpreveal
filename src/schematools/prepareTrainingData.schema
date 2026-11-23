@@ -32,6 +32,10 @@
             }
         }
     },
+
+    "if": {"properties": {"reverse-complement": {"const": true}}},
+    "then": {"properties": {"heads": {"items": {"required": ["revcomp-task-order"]}}}},
+    "else": {"properties": {"heads": {"items": {"not": {"required": ["revcomp-task-order"]}}}}},
     "required": ["heads", "genome", "output-length", "input-length", "max-jitter",
                "regions", "output-h5", "reverse-complement",  "verbosity"]
 }

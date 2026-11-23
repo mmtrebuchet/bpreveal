@@ -5,7 +5,7 @@
         "input-length" : <integer>,
         "output-length" : <integer>,
         "heads" : <integer>,
-        "head-id" : <integer>
+        "head-id" : <integer>,
         "profile-task-ids" : [<list-of-integer>],
         «"profile-h5" : <file-name>,»
         «"counts-h5" : <file-name>,»

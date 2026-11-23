@@ -21,13 +21,13 @@ If you're not sure if you can combine your data under one output head, it's
 much safer to split the data into multiple heads.
 
 A head contains a profile prediction and a counts prediction. The profile
-prediction is a tensor of shape ``(batch-size x) number-of-tracks x
-output-width``, and each value in this tensor is a logit. Note that the *whole*
+prediction is a tensor of shape ``(batch-size x) output-width x
+number-of-tasks``, and each value in this tensor is a logit. Note that the *whole*
 profile prediction should be considered when taking the softmax. That is to
 say, the profile of the first track is NOT
-:math:`e^{logcounts} * softmax(profile_{0,:})`, but rather you have to take the
+:math:`e^{logcounts} * softmax(profile_{:,0})`, but rather you have to take the
 softmax first and then slice out the profile:
-:math:`e^{logcounts} * softmax(profile)_{0,:}`. There is a function,
+:math:`e^{logcounts} * softmax(profile)_{:,0}`. There is a function,
 :py:func:`logitsToProfile<bpreveal.utils.logitsToProfile>`, that does this
 automatically.
 

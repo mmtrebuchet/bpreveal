@@ -5,6 +5,7 @@ import pysam
 import pyBigWig
 import pybedtools
 import numpy as np
+import copy
 
 import matplotlib.pyplot as plt
 import matplotlib.figure
@@ -237,9 +238,12 @@ def massageTickLabels(labelList: list[str]) -> list[str]:
 def buildConfig(oldConfig: dict) -> dict:  # pylint: disable=too-many-branches
     """Read in a config and add any missing data.
 
-    :param oldConfig: The original configuration dictionary. All entries from this
+    :param oldConfig: The original configuration dictionary. All entries
+        aside from name-colors from this
         original dict are copied, so you can mutate the returned dict without
         messing with the original data.
+        name-colors is shared in the new config so that colors assigned during
+        plotting are preserved on subsequent plots.
     :return: A new config with all of its fields filled out.
 
     This loads in profile and pisa data from files and expands the color specs.
@@ -369,7 +373,7 @@ def buildConfig(oldConfig: dict) -> dict:  # pylint: disable=too-many-branches
     normalizeProfileSection(oldConfig, newConfig, "importance")
     normalizeProfileSection(oldConfig, newConfig, "predictions")
 
-    newConfig["annotations"]["custom"] = oldConfig["annotations"].get("custom", [])
+    newConfig["annotations"]["custom"] = copy.deepcopy(oldConfig["annotations"].get("custom", []))
     if "bed-name" in oldConfig["annotations"]:
         nameColors = oldConfig["annotations"].get("name-colors", {})
         newCustom = loadPisaAnnotations(oldConfig["annotations"]["bed-name"],
@@ -481,8 +485,14 @@ def normalizeProfileColor(colorSpec: DNA_COLOR_SPEC_T | COLOR_SPEC_T |  # noqa
                 if "A" in cv:
                     ret.append(cv)
                 else:
-                    ret.append({"A": cv, "C": cv, "G": cv, "T": cv})
+                    ret.append({"A": cv, "C": cv, "G": cv, "T": cv, "N": cv})
             return ret
+        case [list() | tuple(), *_]:
+            ret = []
+            for cv in colorSpec:
+                ret.append({"A": cv, "C": cv, "G": cv, "T": cv, "N": cv})
+            return ret
+
         case _:
             color: COLOR_SPEC_T = colorSpec  # type: ignore
             a = c = g = t = n = color
@@ -609,11 +619,11 @@ def _getAnnotationShape(shape: str, aleft: float, aright: float,
     midPt = (aleft + aright) / 2
     width = aright - aleft
     arrowDepth = width / 10
-    if shape in {"diamond", "snp", "A", "C", "G", "T"}:
+    if shape in {"diamond", "snp", "A", "C", "G", "T", "r"}:
         xVals = [aleft, midPt, aright, midPt]
         yVals = [height / 2, height,
                  height / 2, 0]
-    elif shape in {"wedge", "indel", "d", "Ǎ", "Č", "Ǧ", "Ť"}:
+    elif shape in {"wedge", "indel", "d", "Ǎ", "Č", "Ǧ", "Ť", "ř"}:
         xVals = [aleft, midPt, aleft, aright, midPt, aright]
         yVals = [0, height / 2, height, height, height / 2, 0]
     elif shape in {"box"}:

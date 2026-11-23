@@ -43,7 +43,10 @@
                 "early-stopping-patience", "batch-size", "learning-rate",
                 "learning-rate-plateau-patience", "transformation-model",
                 "architecture"],
-            "not": {"required": ["profile-architecture", "counts-architecture"]}
+            "not": {"anyOf": [
+                {"required": ["counts-architecture"]},
+                {"required": ["profile-architecture"]}
+            ]}
         },
         "heads": {
             "type": "array",

@@ -8,7 +8,7 @@
     {
         "metacluster-name" : <string>,
         "pattern-name" : <string>,
-        "short-name" : <string>
+        "short-name" : <string>,
         "cwm" : <motif-array>,
         "pssm" : <motif-array>,
         "seq-match-cutoff" : <number-or-null>,

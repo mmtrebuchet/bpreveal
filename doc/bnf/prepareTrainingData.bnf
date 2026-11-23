@@ -21,8 +21,8 @@
     }
 
 <revcomp-head-section> ::=
-  | "revcomp-task-order" : "auto",
+    "revcomp-task-order" : "auto",
   | "revcomp-task-order" : [<list-of-integer>],
 
 <list-of-bigwig-file-names> ::=
-   <file-name>«, <file-name>»
+   <file-name>«, <list-of-bigwig-file-names>»

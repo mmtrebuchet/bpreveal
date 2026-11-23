@@ -1,14 +1,14 @@
 <make-figure-configuration> ::= 
     {
-        "graph-configs": [<list-of-graph-config>]
-        "plot-configs": [<list-of-plot-config>]
-        «"width": <number>»
-        «"height": <number>»
-        «"output-png": <file-name>»
-        «"output-pdf": <file-name>»
-        «"output-gui": <boolean>»
-        «"dpi": <integer>»
-        «"transparent": <boolean>»
+        "graph-configs": [<list-of-graph-config>],
+        "plot-configs": [<list-of-plot-config>],
+        «"width": <number>,»
+        «"height": <number>,»
+        «"output-png": <file-name>,»
+        «"output-pdf": <file-name>,»
+        «"output-gui": <boolean>,»
+        «"dpi": <integer>,»
+        «"transparent": <boolean>,»
         «<verbosity-section>»
     }
 

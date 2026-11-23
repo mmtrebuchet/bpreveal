@@ -48,12 +48,12 @@
 <combined-bpnet-architecture-specification> ::=
     {
         "architecture-name" : "bpnet",
-        "input-length" : <number>,
-        "output-length" : <number>,
+        "input-length" : <integer>,
+        "output-length" : <integer>,
         "model-name" : <string>,
         "model-args" : <string>,
-        "filters" : <number>,
-        "layers" : <number>,
-        "input-filter-width" : <number>,
-        "output-filter-width" : <number>
+        "filters" : <integer>,
+        "layers" : <integer>,
+        "input-filter-width" : <integer>,
+        "output-filter-width" : <integer>
     }

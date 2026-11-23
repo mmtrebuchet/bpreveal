@@ -91,8 +91,10 @@
         "output-prefix": {"type": "string"},
         "output-train": {"type": "string"},
         "output-val": {"type": "string"},
+        "output-reject": {"type": "string"},
+        "output-all": {"type": "string"},
         "output-test": {"type": "string"},
-        "resize-mode": {"type": "string", "enum": ["none", "center", "start"]},
+        "resize-mode": {"type": "string", "enum": ["none", "center"]},
         "remove-overlaps": {"type": "boolean"},
         "overlap-max-distance": {"type": "integer"},
         "blacklist": {"type": "string"},
@@ -100,7 +102,8 @@
         "verbosity": {"$ref": "/schema/base#/definitions/verbosity"}
     },
     "required": ["heads", "splits", "genome", "output-length", "input-length",
-                 "max-jitter", "remove-overlaps",  "verbosity"],
+                 "max-jitter", "remove-overlaps",  "verbosity",
+                 "resize-mode"],
     "allOf": [
         {
             "if": {

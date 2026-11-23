@@ -16,21 +16,24 @@ bigwig-names
     A list of the data bigwigs that correspond to this head.
     For example, these might be the positive and negative strands of a ChIP-nexus
     sample.
+    To calculate cutoffs, all of the bigwigs in a head are summed.
 
 resize-mode
     specifies where in the regions in the bed file the output regions should
     be centered.
-    Note that this program assumes your bed files are in bed3 format, that
-    is, (chrom, start, end).
-    If you have additional columns with information like peak offset, those
-    data will be ignored.
+    If ``none``, then all regions must be input-length + max-jitter * 2 wide.
+    If ``center``, then it inflates your input regions around the center.
+    This program gets coordinates only from the first 3 columns of your bed file.
+    If you have additional columns like peak offset, they will be ignored.
 
 max-quantile, min-quantile
     The max and min quantile values, if provided, will be used to
     threshold which regions are included in the output.
     First, all of the counts in the given regions are computed (which takes
     a while!), and then the given quantile is computed.
-    All regions outside these bounds are not included in the output files.
+    Quantiles are computed independently for each head.
+    If a region exceeds these bounds for *any* head, it is not included in
+    the output files.
 
 max-counts, min-counts
     Similarly, if max and min counts are given, all regions having more
@@ -70,6 +73,10 @@ output-train, output-val, output-test
     If you give these file names, then the training, validation and test splits
     will be written to these three files, respectively.
 
+output-all, output-reject
+    Optional. Write all accepted regions and all rejected regions, accordingly
+    to the given bed file.
+
 regions
     Needed for splits by chromosome or by regex. This is a list of bed files
     containing every possible region that you might want to train on.
@@ -79,13 +86,14 @@ train-chroms, val-chroms, test-chroms
 
 train-regex, val-regex, test-regex
     If you use a regex, then the name field of each bed line will be matched
-    against each of the three regexes.
+    against each of the three regexes. (And so your bed file needs to have
+    a name column!)
     The line will be added to the split where it matches.
     If a bed line matches more than one regex, that will raise an error.
     If a line matches no regexes, it is added to the rejects.
 
 train-regions, val-regions, test-regions
-    You may provide a specific bed file for each of the splits. In this case,
+    You may provide a list of bed files for each of the splits. In this case,
     the regions in each of these files are used to construct each respective
     split.
 
@@ -101,12 +109,38 @@ remove-overlaps
 num-threads
     How many threads should be used for loading counts information?
     I recommend setting this to as many threads as your machine has.
+    (Default: 1)
 
 blacklist
     (Optional.) A bed file that gives regions that should not be seen by the
     model. These could be low-complexity regions that don't map well, or
     repetitive regions that have insanely high counts, or promoter regions that
     you aren't interested in.
+
+
+Output format
+-------------
+Assuming you use ``output-prefix``, these are the file names that will be generated.
+
+output-prefix_train.bed
+    The regions to use for training the model.
+
+output-prefix_val.bed
+    The validation set to use during training.
+
+output-prefix_test.bed
+    The test set, never used at all during training.
+
+output-prefix_all.bed
+    All non-rejected regions. This is the union of (train, val, test).
+
+output-prefix_reject.bed
+    Regions that were in your input regions bed files but were rejected
+    for some reason. Based on where in the pipeline the problem occurred,
+    they may be resized, so if you need to think about them base your
+    analysis on the ``name`` column, not coordinates.
+
+
 
 Additional information
 ----------------------
@@ -136,7 +170,11 @@ it check to see if you have flipped some columns in your input file.
 History
 -------
 
-The old ``bigwigs`` format was deprecated in BPReveal 3.3 and was
+The ``center`` resize mode was never correct and super confusing
+so it was removed in 5.3.0. If you know what you're doing, use
+``none``.
+
+The old ``bigwigs`` format was deprecated in BPReveal 3.3 and will be
 removed in BPReveal 6.0.0
 
 The ``remove-overlaps`` field became mandatory in BPReveal 3.0.0.
@@ -441,8 +479,8 @@ def filterByMinCounts(config: dict,  # pylint: disable=redundant-returns-doc
     """Filters the regions in smallRegionList based on the min-quantile or min-counts in the config.
 
     Rejects all regions having fewer than min-counts, or being below the min-quantile cutoff.
-    If negative-set-quantile is set, then it will also reject a fraction of the reads below
-    that cutoff.
+    If negative-set-quantile is set, then it will also reject a fraction of the reads between
+    the minimum and negative-set cutoffs.
 
     :param config: Straight from the configuration JSON.
     :param bigRegionsList: A list of intervals that have already been inflated to account for jitter
@@ -530,17 +568,30 @@ def validateRegions(config: dict, regions: pybedtools.BedTool,
                              " overlap-max-distance parameter. This parameter is meaningless.")
         logUtils.debug("    Skipping region overlap removal.")
     # Second, resize the regions to their biggest size.
-    unfilteredBigRegions = initialRegions.each(resize,
-                                               config["resize-mode"],
-                                               config["input-length"] + config["max-jitter"] * 2,
-                                               genome).saveas()
+    rejectedRegions = []
+    unfilteredBigRegions = []
+    for r in initialRegions:
+        if resized := resize(r, config["resize-mode"],
+                             config["input-length"] + config["max-jitter"] * 2,
+                             genome):
+            unfilteredBigRegions.append(resized)
+        else:
+            rejectedRegions.append(r)
+
+    unfilteredBigRegions = pybedtools.BedTool(unfilteredBigRegions).saveas()
     logUtils.info(f"    Resized sequences. {unfilteredBigRegions.count()} remain.")
-    bigRegionsList = list(unfilteredBigRegions.filter(sequenceChecker, genome).saveas())
+    bigRegionsList = []
+    for r in unfilteredBigRegions:
+        if sequenceChecker(r, genome):
+            bigRegionsList.append(r)
+        else:
+            rejectedRegions.append(r)
     logUtils.info(f"    Filtered for weird nucleotides. {len(bigRegionsList)} remain.")
     if "blacklist" in config:
         bigRegionsBed = pybedtools.BedTool(bigRegionsList)
         blacklist = pybedtools.BedTool(config["blacklist"])
         subtracted = bigRegionsBed.subtract(blacklist, A=True).saveas()
+        rejectedRegions.extend(bigRegionsBed.intersect(blacklist, wa=True))
         bigRegionsList = list(subtracted)
         logUtils.info(f"    Filtered for blacklist entries. {len(bigRegionsList)} remain.")
     # Now, we have the possible regions. Get their counts values.
@@ -569,7 +620,6 @@ def validateRegions(config: dict, regions: pybedtools.BedTool,
     # and picking out the remaining valid regions.
 
     filteredRegions = []
-    rejectedRegions = []
     for i, r in enumerate(outRegionsBed):
         if validRegions[i] == 1:
             filteredRegions.append(r)

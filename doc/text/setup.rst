@@ -10,7 +10,7 @@ script that you can run on your own machine to automatically build an
 environment, or you can install the dependencies yourself with conda or pip.
 
 python >= 3.12
-    This project uses features that were introduced in Python 3.11 heavily, so
+    This project uses features that were introduced in Python 3.12 heavily, so
     earlier Python versions will not work.
 tfmodisco
     Used to identify motifs. (You may need to install cmake to build the wheel for
@@ -38,8 +38,8 @@ jsonschema
     Used to validate the json files given to the Main CLI programs.
 gcc, gfortran, meson
     You'll need a C compiler and a Fortran compiler to build the
-    Jaccard and ushuffle libraries, and as of Python 3.12 you also
-    need the meson build system.
+    Jaccard, sliding, and ushuffle libraries, and as of Python 3.12
+    you also need the meson build system.
 
 Optional
 ^^^^^^^^
@@ -50,6 +50,10 @@ jupyterlab
     For interactive data wrangling.
 pandoc
     Used to export Jupyter notebooks as pdfs.
+tf-keras
+    This is needed to load models from before BPReveal 5.0, when the code
+    switched from .model files to .keras files. If you're starting out,
+    you should be able to drop this (but I haven't tested).
 pydot, graphviz
     These are only necessary to use showModel.py, which is deprecated and
     will be removed in BPReveal 6.0.0.

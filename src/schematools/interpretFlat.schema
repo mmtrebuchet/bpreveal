@@ -7,6 +7,7 @@
         "genome": {"type": "string"},
         "bed-file": {"type": "string"},
         "fasta-file": {"type": "string"},
+        "model-file": {"type": "string"},
         "coordinates" : {
             "type" : "object",
             "properties" : {
@@ -31,7 +32,7 @@
         "verbosity": {"$ref": "/schema/base#/definitions/verbosity"}
     },
     "required": ["input-length", "output-length", "heads", "head-id",
-        "num-shuffles", "verbosity"],
+        "num-shuffles", "verbosity", "model-file"],
     "anyOf": [
         {
             "required": ["profile-h5", "profile-task-ids"]

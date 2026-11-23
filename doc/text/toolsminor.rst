@@ -6,7 +6,8 @@ These take command-line flags. For example,
 
 ::
 
-   tileGenome --genome dm6.fa --all-chroms --output-length 1000 --output-bed tiled.bed
+    tileGenome --genome dm6.fa --all-chroms --output-length 1000 --output-bed tiled.bed \
+        --chrom-edge-boundary 5000 --input-length 3096 --spacing 0
 
 
 ..

@@ -30,7 +30,7 @@
   | <digit>«<list-of-digits>»
 
 <number> ::=
-    <integer>«.«<list-of-digits>»»
+    «-»<integer>«.«<list-of-digits>»»«e«-»<integer>»
 
 <file-name> ::=
     <string>

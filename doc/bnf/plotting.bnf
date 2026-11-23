@@ -5,7 +5,7 @@
         "importance": <profile-section>,
         "predictions": <profile-section>,
         "annotations": <annotation-section>,
-        "figure": {<figure-base>},
+        "figure": {<figure-base>, «, "line-width": <number>»},
        «"use-annotation-colors": <boolean>,»
         "min-value": <number>
     }
@@ -123,7 +123,7 @@
    «"annotation-height": <number>,»
    «"tick-font-size": <integer>,»
    «"label-font-size": <integer>,»
-   «"miniature": <boolean>»
+   «"miniature": <boolean>,»
     "color-span": <number>
 
 <plot-figure-section> ::=
