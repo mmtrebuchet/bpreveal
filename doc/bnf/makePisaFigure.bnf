@@ -2,8 +2,8 @@
     {
         "graph-configs": [<list-of-graph-config>]
         "plot-configs": [<list-of-plot-config>]
-        «"width": <integer>»
-        «"height": <integer>»
+        «"width": <number>»
+        «"height": <number>»
         «"output-png": <file-name>»
         «"output-pdf": <file-name>»
         «"output-gui": <boolean>»

@@ -14,24 +14,6 @@ def getParser() -> argparse.ArgumentParser:
         "The required length is written to stdout. "
         "One of --initial-convolution-widths or --conv1-kernel-size is required.")
 
-    parser.add_argument("--output-len", "--output-length",
-            help="The length of the output profile that is to be predicted. If "
-                 "specified, the returned value will be the required input "
-                 "sequence length. Exactly one of --input-len or --output-len "
-                 "must be specified.",
-            dest="outputLen",
-            metavar="OL",
-            type=int)
-
-    parser.add_argument("--input-len", "--input-length",
-            help="The length of the input sequence for which profiles will be "
-                 "predicted. If specified, the returned value is the length of "
-                 "the predicted profile. If no profile can be predicted, the "
-                 "program will print a negative number and throw an error. "
-                 "Exactly one of --input-len or --output-len must be specified.",
-            dest="inputLen",
-            metavar="IL",
-            type=int)
 
     parser.add_argument("--n-dil-layers", "--layers",
             help="The number of dilated convolutional layers in the network, "
@@ -41,22 +23,6 @@ def getParser() -> argparse.ArgumentParser:
             metavar="NL",
             required=True)
 
-    parser.add_argument("--initial-convolution-widths",
-            help="A (space delimited) list of widths of the convolutions at the "
-                 "top of the network. Mutually exclusive with --conv1-kernel-size, "
-                 "since --conv1-kernel-size N is equivalent to --initial-convolution-widths N",
-            dest="initialConvolutionWidths",
-            type=int,
-            nargs="+",
-            metavar="ICW",
-            required=False)
-
-    parser.add_argument("--conv1-kernel-size", "--input-filter-width",
-            help="The size of the first convolution in the network, typically on the order of 25",
-            dest="conv1KernelSize",
-            type=int,
-            metavar="C1KS",
-            required=False)
 
     parser.add_argument("--profile-kernel-size", "--output-filter-width",
             help="The width of the final convolutional filter in the output heads, "
@@ -69,6 +35,45 @@ def getParser() -> argparse.ArgumentParser:
             help="Display the receptive field at each level of the network",
             action="store_true",
             dest="verbose")
+
+    conv1MutexGroup = parser.add_mutually_exclusive_group()
+    conv1MutexGroup.add_argument("--initial-convolution-widths",
+            help="A (space delimited) list of widths of the convolutions at the "
+                 "top of the network. Mutually exclusive with --conv1-kernel-size, "
+                 "since --conv1-kernel-size N is equivalent to --initial-convolution-widths N",
+            dest="initialConvolutionWidths",
+            type=int,
+            nargs="+",
+            metavar="ICW",
+            required=False)
+
+    conv1MutexGroup.add_argument("--conv1-kernel-size", "--input-filter-width",
+            help="The size of the first convolution in the network, typically on the order of 25",
+            dest="conv1KernelSize",
+            type=int,
+            metavar="C1KS",
+            required=False)
+
+
+    lenMutexGroup = parser.add_mutually_exclusive_group()
+    lenMutexGroup.add_argument("--output-len", "--output-length",
+            help="The length of the output profile that is to be predicted. If "
+                 "specified, the returned value will be the required input "
+                 "sequence length. Exactly one of --input-len or --output-len "
+                 "must be specified.",
+            dest="outputLen",
+            metavar="OL",
+            type=int)
+
+    lenMutexGroup.add_argument("--input-len", "--input-length",
+            help="The length of the input sequence for which profiles will be "
+                 "predicted. If specified, the returned value is the length of "
+                 "the predicted profile. If no profile can be predicted, the "
+                 "program will print a negative number and throw an error. "
+                 "Exactly one of --input-len or --output-len must be specified.",
+            dest="inputLen",
+            metavar="IL",
+            type=int)
     return parser
 
 

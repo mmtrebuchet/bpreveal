@@ -109,6 +109,9 @@ descriptions
     so there will be lots of duplication in this table.
     If your bed file did not include a name
     column, the description will default to ``"."``.
+    Note that this is stored as compressed fixed-length strings,
+    so code working with this dataset should extract big chunks
+    (or, better, the whole dataset) at a time to avoid repeated decompression.
 
 metadata
     A group containing the configuration used to perform the calculation.
@@ -140,7 +143,7 @@ Before BPReveal 4.0.0, this was two programs: ``interpretPisaBed`` and
 merged into interpretPisa. The old names are still present in the bin/
 directory, where they symlink to the same python file in src.
 In BPReveal 6.0.0, the old symlinks will be removed and all reference to sequence-fasta
-be removed.
+will be removed.
 
 
 API
@@ -257,7 +260,7 @@ def interpretPisa(config: dict) -> None:
 
 def main() -> None:
     """A zero-argument wrapper around the main function."""
-    if sys.argv[0].split('/')[-1] in {"interpretPisaBed", "interpretPisaFasta",
+    if sys.argv[0].split("/")[-1] in {"interpretPisaBed", "interpretPisaFasta",
                                       "interpretPisaBed.py", "interpretPisaFasta.py"}:
         logUtils.error("DEPRECATION: You are calling the program " + sys.argv[0] + ". "
                        "It is now just called interpretPisa and automatically detects if you're "

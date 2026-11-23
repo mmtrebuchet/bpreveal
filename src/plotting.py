@@ -43,7 +43,7 @@ to make PISA plots.
 ``color-map``
     Either ``"clip"``, ``"noclip"``, or a ``matplotlib.colors.Colormap``.
     ``"clip"`` maps to :py:data:`pisaClip<bpreveal.colors.pisaClip>`, and
-    ``"noclip"`` maps to :py:data:`pisaClip<bpreveal.colors.pisaNoClip>`.
+    ``"noclip"`` maps to :py:data:`pisaNoClip<bpreveal.colors.pisaNoClip>`.
     Default: ``"clip"``.
 
 ``rasterize``
@@ -52,6 +52,7 @@ to make PISA plots.
     saved plot will be rasterized and cannot be edited as a vector graphic.
     (This only applies to the graph or heatmap itself, the rest of the image
     will be vector-based.)
+    Default: True
 
 ``coordinates-section``
 '''''''''''''''''''''''
@@ -181,12 +182,14 @@ things like motifs and genes.
         ``diamond``, ``wedge``, ``indel``, ``snp``, one of the letters
         ``ACGTdǍČǦŤ``, or ``box``. ``indel`` or one of ``dǍČǦŤ`` create a wedge,
         ``snp`` or one of ``ACGT`` create a diamond. The default is ``box``.
-        You can also specify ``trapezoid,up,<number>`` or ``trapezoid,down,<number>``.
+        You can also specify ``trapezoid,up,<integer>`` or ``trapezoid,down,<integer>``.
         When drawn, the trapezoid will have its thin end between ``start`` and ``end``,
-        but will bulge out by ``<number>`` bases on the other side. This is useful
+        but will bulge out by ``<integer>`` bases on the other side. This is useful
         if your annotated features are small and the axis for your plot covers
         a large range. I like upward-facing (i.e., narrow end on top) trapezoids
-        on PISA plots.
+        on PISA plots. There are also ``ORFLeft`` and ``ORFRight`` for arrow-ended
+        boxes, and even ``PromoterLeft`` and ``PromoterRight`` for (admittedly pretty
+        ugly) TSS arrows!
 
     ``bottom`` and ``top``
         (Optional) Explicitly set the bottom and top coordinate of the annotation box.
@@ -225,6 +228,8 @@ things like motifs and genes.
 ``color-span``
     This sets the color limit for PISA values. If a clipping color map
     is used, then any values above this will show as clipped colors.
+    This is in natural-log units, the same as in the PISA data.
+    This is NOT the unit used on the plot, which is log-base-2.
 
 ``miniature``
     Alters the layout of the graph to be a better fit to single-column display.
@@ -257,6 +262,8 @@ Specific parameters
     of your PISA data, as otherwise an absolutely enormous number of
     splines will be drawn.
     The color bar will be drawn as white within this range.
+    This is in natural-log units, not the units of the color on the
+    final plot.
 
 ``use-annotation-colors``
     Only applicable to PISA graphs.
@@ -514,11 +521,13 @@ def plotPisa(config: dict, fig: matplotlib.figure.Figure, validate: bool = True)
                   "predictions": matplotlib.axes,
                   "annotations": matplotlib.axes,
                   "cbar": matplotlib.axes,
-                  "legend": matplotlib.axes}
+                  "legend": matplotlib.axes | None}
             "name-colors": Same structure as the config dict, but with missing entries added.
             "genome-start": int,
             "genome-end": int,
             "config": config dict with data loaded}
+
+    (``legend`` is None if ``miniature`` is ``False``.)
 
     .. highlight:: python
 

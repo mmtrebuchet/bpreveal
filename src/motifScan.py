@@ -74,7 +74,7 @@ short-name
     is a convenient name for this motif, and is
     entirely up to you.
     The short name will be used to populate the name column in the generated
-    bed and csv files.
+    tsv file.
 cwm
     An array of shape (length, NUM_BASES) that contains the cwm of
     the (trimmed) motif.
@@ -100,8 +100,7 @@ seq-match-cutoff, contrib-match-cutoff, contrib-magnitude-cutoff
     higher than the original TF-MoDISco pattern seqlets' quantile value.
 
     Note: Setting any of these cutoff values to 0 will mean that no value can
-    be less that the lowest seqlet. Setting a cutoff to 0 is not the same as
-    setting a cutoff to None.
+    be less than zero. Setting a cutoff to None means that no filtering is applied.
 
 Output Specification
 --------------------

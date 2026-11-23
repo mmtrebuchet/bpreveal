@@ -126,6 +126,8 @@ def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
     :param fname: The name of the hdf5-format file on disk, containing your PISA data.
     :param description: Only consider regions in the PISA file that match the given
         description. That is, the string in the ``descriptions`` dataset must match exactly.
+        Matching regions don't need to be contiguous, so use care if the same description
+        is given to non-contiguous regions.
         (New in 5.3.0) If ``None`` (the default) then don't do any filtering and return all
         the data in the h5.
     :raise KeyError: If you provide a description but the file doesn't contain any matches.
@@ -200,7 +202,7 @@ def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
     with h5py.File(fname, "r") as fp:
         pisaShap = np.array(fp["shap"])
         if description is not None:
-            descs = fp["descriptions"].asstr()[()]
+            descs = fp["descriptions"].asstr()[()]  # pylint: disable=no-member  # type: ignore
             rowsToUse = descs == description
             if np.sum(rowsToUse) == 0:
                 raise KeyError(f"The description {description} was not found "
@@ -1233,7 +1235,8 @@ class BatchPredictor:
             rets.append(self._outQueue.pop())
             self._outWaiting -= 1
         outputWidth = rets[-1]["tileStart"] + self._outputLength
-        headProfiles = [np.zeros((outputWidth, tasks), dtype=PRED_T) for tasks in self._tasksPerHead]
+        headProfiles = [np.zeros((outputWidth, tasks), dtype=PRED_T)
+                        for tasks in self._tasksPerHead]
         headNumPreds = [np.zeros((outputWidth, tasks)) for tasks in self._tasksPerHead]
         for ret in rets:
             preds = ret["preds"]
@@ -1486,7 +1489,7 @@ class ThreadedBatchPredictor:
         """Get a single output.
 
         :return: The model's predictions.
-        :raise IndexError: if you try to get an output when the batcher is empty.
+        :raise queue.Empty: if you try to get an output when the batcher is empty.
         :rtype: ``tuple[list[LOGIT_AR_T, LOGCOUNT_T], typing.Any]``
 
         Same semantics and blocking behavior as

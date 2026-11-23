@@ -53,10 +53,14 @@ class TestCwmTrimPoints(unittest.TestCase):
         self.assertEqual(cwmTrimPoints(self.cwm, trimThreshold=0.25, padding=3), (3, 16))
 
     def test_padding_clamps_to_bounds(self):
-        """Padding past the array edges clamps to 0 on the left and length+1 on the right."""
+        """Padding past the array edges clamps to 0 on the left and length on the right.
+
+        (Before 2d10a41 the right side clamped to length+1, one past the array end; review
+        item U1. Updated 2026-11-19 with Claude Code, Opus 5.5.)
+        """
         start, stop = cwmTrimPoints(self.cwm, trimThreshold=0.25, padding=100)
         self.assertEqual(start, 0)
-        self.assertEqual(stop, self.cwm.shape[0] + 1)
+        self.assertEqual(stop, self.cwm.shape[0])
 
     def test_higher_threshold_trims_more(self):
         """A threshold above every non-peak position keeps only the single tallest base."""

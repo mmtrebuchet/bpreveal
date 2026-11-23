@@ -629,7 +629,7 @@ def rewriteOldBigwigsFormat(config: dict) -> None:
     config["heads"] = headsConfig
 
 
-def prepareBed(config: dict) -> None:
+def prepareBed(config: dict) -> None:  # pylint: disable=too-many-statements
     """The main function of this script.
 
     :param config: A JSON object matching the prepareBed specification.
@@ -685,7 +685,8 @@ def prepareBed(config: dict) -> None:
     validVal.saveas(outputValFname)
     validTest.saveas(outputTestFname)
     if outputAllFname:
-        validAll = sortBed(validTrain.cat(validVal, postmerge=False).cat(validTest, postmerge=False))
+        validAll = sortBed(validTrain.cat(validVal, postmerge=False) \
+                           .cat(validTest, postmerge=False))
         validAll.saveas(outputAllFname)
     if outputRejectFname:
         allRejects = rejectRegions\

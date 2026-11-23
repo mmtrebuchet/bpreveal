@@ -25,7 +25,7 @@ Parameter notes
 
 ``width``, ``height``
     (optional) The width and height of the generated figure, in inches.
-    Default: width 7, height 5.
+    Default: width 7.0, height 5.0.
 
 ``dpi``
     (optional) Only relevant when you render to a file, this determines the resolution.
@@ -38,6 +38,9 @@ Parameter notes
 ``output-gui``
     (optional) Should the figure be displayed with plt.show()?
     Default: False.
+
+``verbosity``
+    (optional) Logging level. Default: WARNING.
 
 The configuration dictionaries for the individual plots and graphs are detailed at
 :py:mod:`plotting<bpreveal.plotting>`.

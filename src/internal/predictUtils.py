@@ -296,6 +296,7 @@ def addCoordsInfo(regions: pybedtools.BedTool, outFile: h5py.File,
         had ``coords_stop`` and interpretations had ``coords_end``. Now both
         files have both (``coords_stop`` is a hardlink to ``coords_end``).
     """
+    del stopName  # This argument is unused.
     chromDtype, chromPosDtype, chromNameToIndex = addGenomeInfo(outFile, genome)
     logUtils.debug("Genome info datasets created. Populating regions.")
     # Build a table of chromosome numbers. For space savings, only store the

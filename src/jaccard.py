@@ -16,10 +16,10 @@ def slidingJaccard(importanceScores: constants.IMPORTANCE_AR_T,
         and the second gives the contribution magnitudes.
 
     The returned array is defined by::
+
         s[i] = sum(abs(A[i:i+N]))
-        if s[i] == 0:
-            s[i] = 1e-7
-        slidingJaccard(A,B)[0][i] = jaccardRegion(A[i:i+N], sum(abs(B)) / s[i], B)
+        scale = s[i] if s[i] != 0 else 1e-7
+        slidingJaccard(A,B)[0][i] = jaccardRegion(A[i:i+N], sum(abs(B)) / scale, B)
         slidingJaccard(A,B)[1][i] = s[i]
     """
     return lj.slidingJaccard(importanceScores, cwm)

@@ -562,7 +562,9 @@ class FlatH5Saver(Saver):
             self._outFile.create_dataset("coords_chrom", (self.numSamples, ), dtype=chromDtype)
 
             self._outFile.create_dataset("coords_start", (self.numSamples, ), dtype=posDtype)
-            endDset = self._outFile.create_dataset("coords_end", (self.numSamples, ), dtype=posDtype)
+            endDset = self._outFile.create_dataset("coords_end",
+                                                   (self.numSamples, ),
+                                                   dtype=posDtype)
             self._outFile["coords_stop"] = endDset
         logUtils.debug("Genome data loaded.")
 

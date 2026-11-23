@@ -4,7 +4,11 @@
 Made with an AI tool (Claude Code).
 
 Palette expectations are derived from the published Paul Tol / Wong / IBM RGB values
-(``value / 256``), independent of the module's own tuples.
+(``value / 255``), independent of the module's own tuples.
+
+Edited 2026-11-19 with Claude Code (Opus 5.5): the palette tests now expect ``value / 255``
+(``colors._toFractions`` switched from /256 to /255 in 2d10a41, review item P-out2), and a
+full-intensity channel (255) must map to exactly 1.0.
 
 Run with::
 
@@ -36,20 +40,20 @@ class TestParseSpec(unittest.TestCase):
         self.assertEqual(colors.parseSpec({"rgba": (0.1, 0.2, 0.3, 0.4)}), (0.1, 0.2, 0.3, 0.4))
 
     def test_tol_palette_index(self):
-        """{'tol': n} indexes the Tol muted palette (value/256 of the published RGB)."""
-        self.assertEqual(colors.parseSpec({"tol": 0}), (51 / 256, 34 / 256, 136 / 256))
+        """{'tol': n} indexes the Tol muted palette (value/255 of the published RGB)."""
+        self.assertEqual(colors.parseSpec({"tol": 0}), (51 / 255, 34 / 255, 136 / 255))
 
     def test_tol_light_palette_index(self):
-        """{'tol-light': n} indexes the Tol light palette."""
-        self.assertEqual(colors.parseSpec({"tol-light": 0}), (153 / 256, 221 / 256, 255 / 256))
+        """{'tol-light': n} indexes the Tol light palette; 255 maps to exactly 1.0."""
+        self.assertEqual(colors.parseSpec({"tol-light": 0}), (153 / 255, 221 / 255, 1.0))
 
     def test_wong_palette_index(self):
         """{'wong': n} indexes the Wong palette."""
-        self.assertEqual(colors.parseSpec({"wong": 1}), (230 / 256, 159 / 256, 0 / 256))
+        self.assertEqual(colors.parseSpec({"wong": 1}), (230 / 255, 159 / 255, 0.0))
 
     def test_ibm_palette_index(self):
-        """{'ibm': n} indexes the IBM palette."""
-        self.assertEqual(colors.parseSpec({"ibm": 0}), (100 / 256, 143 / 256, 255 / 256))
+        """{'ibm': n} indexes the IBM palette; 255 maps to exactly 1.0."""
+        self.assertEqual(colors.parseSpec({"ibm": 0}), (100 / 255, 143 / 255, 1.0))
 
     def test_string_spec_uses_matplotlib(self):
         """A string spec is resolved by matplotlib.colors.to_rgb (regression for ed39522)."""

@@ -444,7 +444,8 @@ def getParser() -> argparse.ArgumentParser:
         "--skip-zeroes", "--skip-zeros",
         help="When a region has zero counts, the default behavior is to poison the results "
              "with NaN, to indicate that a problem has occurred. If this flag is set, "
-             "then regions that would give non-finite values. are dropped separately for each metric. "
+             "then regions that would give non-finite values are dropped separately "
+             "for each metric. "
              "The 'regions' column will show how many values each metric used.",
         action="store_true",
         dest="skipZeroes")

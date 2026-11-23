@@ -31,7 +31,7 @@ class FixLossCallback(Callback):
 
     """
 
-    # Straight from the json, with "INTERNAL_counts-loss-weight-variable".
+    # Straight from the json, with "INTERNAL_λ-variable".
     heads: list[dict]
 
     def __init__(self, heads: list[dict]):
@@ -117,8 +117,9 @@ class ApplyAdaptiveCountsLoss(Callback):
         entries in each head. If present, these variables are the Keras Variables that contain the
         loss weights. These will be updated in this callback.
     #else
-    :param heads: Is straight from the json, except with :math:`\tt INTERNAL\_\lambda{}\text{-}variable`
-        entries in each head. If present, these variables are the Keras Variables that contain the
+    :param heads: Is straight from the json, except with
+        :math:`\tt INTERNAL\_\lambda{}\text{-}variable` entries in each head.
+        If present, these variables are the Keras Variables that contain the
         loss weights. These will be updated in this callback.
     #endif
     :param aggression: A number from 0 to 1.
@@ -135,7 +136,7 @@ class ApplyAdaptiveCountsLoss(Callback):
     by over a factor of two (or ten in the first two epochs), it's clamped to
     be exactly twice (or half, or 10 times, or one tenth) of the old weight, so
     that gross instability in the early stages doesn't cause the model to
-    explode.)
+    explode.
 
     The three callbacks are the others used in the model, and the model should run them BEFORE
     this callback is executed.

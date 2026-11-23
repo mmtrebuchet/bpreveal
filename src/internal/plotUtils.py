@@ -392,6 +392,9 @@ def buildConfig(oldConfig: dict) -> dict:  # pylint: disable=too-many-branches
         newCoords["sequence"] = oldCoords["sequence"]
     else:
         newCoords["sequence"] = "N" * newConfig["pisa"]["values"].shape[1]
+        if newConfig["importance"]["show-sequence"] or \
+           newConfig["predictions"]["show-sequence"]:
+            raise KeyError("Cannot use 'show-sequence' unless you provide sequence!")
     return newConfig
 
 
@@ -465,6 +468,13 @@ def normalizeProfileColor(colorSpec: DNA_COLOR_SPEC_T | COLOR_SPEC_T |  # noqa
             c = cColor
             g = gColor
             t = tColor
+            n = bprcolors.defaultProfile
+        case {"A": aColor, "C": cColor, "G": gColor, "T": tColor, "N": nColor}:
+            a = aColor
+            c = cColor
+            g = gColor
+            t = tColor
+            n = nColor
         case [dict(), *_]:
             ret = []
             for cv in colorSpec:
@@ -475,8 +485,8 @@ def normalizeProfileColor(colorSpec: DNA_COLOR_SPEC_T | COLOR_SPEC_T |  # noqa
             return ret
         case _:
             color: COLOR_SPEC_T = colorSpec  # type: ignore
-            a = c = g = t = color
-    colorDict: DNA_COLOR_SPEC_T = {"A": a, "C": c, "G": g, "T": t}
+            a = c = g = t = n = color
+    colorDict: DNA_COLOR_SPEC_T = {"A": a, "C": c, "G": g, "T": t, "N": n}
     return [colorDict] * numItems
 
 

@@ -14,7 +14,6 @@ Use with caution since it can delete important errors!
 import os
 import io
 import sys
-import warnings
 import tempfile
 import bpreveal.logUtils
 from bpreveal.internal.constants import setTensorflowLoaded

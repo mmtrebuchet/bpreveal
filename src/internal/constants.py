@@ -99,6 +99,7 @@ class DNA_COLOR_SPEC_T(TypedDict):
         {"A": {"wong": 3}, "C": {"wong": 5},
          "G": {"wong": 4}, "T": {"wong": 6}}
 
+    You can include a color for ``N``, useful for profile plots without sequence data.
     It may also contain colors for indels and random mutations,
     these have keys ``Ǎ``, ``Č``, ``Ǧ``, ``Ť``, ``r``, ``ř``, and ``d``.
 
@@ -120,6 +121,7 @@ class DNA_COLOR_SPEC_T(TypedDict):
     r: NotRequired[COLOR_SPEC_T]
     ř: NotRequired[COLOR_SPEC_T]
     d: NotRequired[COLOR_SPEC_T]
+    N: NotRequired[COLOR_SPEC_T]
 
 # pylint: enable=invalid-name
 
@@ -149,7 +151,8 @@ class ANNOTATION_T(TypedDict):  # pylint: disable=invalid-name
         As a fraction of the window height for annotations, where should this one's box end?
         (Optional, default: 1.0)
     shape
-        The shape to draw. Default: "box". Details are found in :py:mod:`plotting<bpreveal.plotting>`.
+        The shape to draw. Default: "box". Details are found in
+        :py:mod:`plotting<bpreveal.plotting>`.
 
     """
 

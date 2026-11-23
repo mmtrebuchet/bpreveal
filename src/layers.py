@@ -28,10 +28,16 @@ def linearRegression(**kwargs) -> Callable:
         regression = bpreveal.layers.linearRegression(name="oct4_regression")(regressionInput)
 
 
-    :param kwargs: Passed to the keras Layer initializer.
+    :param kwargs: Passed to the keras Layer initializer. If it contains a ``name`` field,
+        this will be used to build the names of the internal layers. Any other items in
+        kwargs will be passed to all three internal layers of the regression.
+        kwargs will be shallow-copied and saved in the closure.
     :return: A function that you can call with a Keras layer as input, like a normal
         Keras Layer class.
     """
+    localKw = dict(kwargs)
+    # Remove the name from the kwargs.
+    regName = localKw.pop("name", "linReg")
     def layer(inputs):  # noqa
         """The function that will be run to build the layer.
 
@@ -40,21 +46,21 @@ def linearRegression(**kwargs) -> Callable:
         :return: The data shifted by a linear function.
         :rtype: Tensor
         """
-        regName = kwargs.get("name", "linReg")
         # Make the layer a (none, length, 1) shape tensor. # noqa
-        kwargs["name"] = regName + "_r1"
-        reshaped = Reshape((-1, 1), **kwargs)(inputs)
+        reshape1Name = regName + "_r1"
+        reshaped = Reshape((-1, 1), name=reshape1Name, **localKw)(inputs)
         # A convolution is a multiplication if you think about it wrong enough.
         # x ★ y = x * y if y ∈ R¹
         # and the Conv1D layer includes bias, so that's where the +b comes from.
-        kwargs["name"] = regName + "_conv"
+        convName = regName + "_conv"
         convolved = Conv1D(filters=1,
                            kernel_size=1,
                            kernel_initializer="Ones",
-                           **kwargs)(reshaped)
+                           name=convName,
+                           **localKw)(reshaped)
         # Restore the original shape.
-        kwargs["name"] = regName + "_r2"
-        unreshaped = Reshape(inputs.shape[1:], **kwargs)(convolved)
+        reshape2Name = regName + "_r2"
+        unreshaped = Reshape(inputs.shape[1:], name=reshape2Name, **localKw)(convolved)
         logUtils.debug(f"Built regression layer '{regName}' with output shape {inputs.shape[1:]}.")
         return unreshaped
     return layer
@@ -68,7 +74,7 @@ except ImportError:
 # pylint: disable=abstract-method,too-many-ancestors,arguments-differ
 if SPHINX_BUILD:
     class CountsLogSumExp(Layer):  # noqa
-        """A simple layer that wraps keras.ops.logaddexp."""
+        """A simple layer that implements keras.ops.logaddexp but is shap-compatible."""
 
         def call(self, inp1, inp2) -> Any:  # noqa  # pylint: disable=unused-argument
             """Calculate logsumexp.

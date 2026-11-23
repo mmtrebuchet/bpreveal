@@ -37,6 +37,7 @@ def getParser() -> argparse.ArgumentParser:
         "--exclude",
         help="(optional) Don't include loss plots from these components of the loss. "
              "Specified as a regex, may be specified multiple times.",
+        action="append",
         nargs="+",
         type=str,
         default=[])
@@ -114,24 +115,21 @@ def reweightCountsLosses(history: dict, lossTypes: list[list[str]]) -> list[floa
     lossTypes.append(weightLossTypes)
     return countsLossWeight
 
+def getTypes(history: dict, totalOnly: bool, exclude: list[str]) -> list[list[str]]:
+    """What loss components should be plotted?
 
-def main() -> None:
-    """Make the plots."""
-    args = getParser().parse_args()
-    if args.verbose:
-        logUtils.setVerbosity("INFO")
-    else:
-        logUtils.setVerbosity("WARNING")
-    with open(args.json, "r") as fp:
-        history = json.load(fp)
-
-    if args.total_only:
+    :param history: The history dict, from which the loss types will be extracted.
+    :param totalOnly: Should only total loss values be plotted?
+    :param exclude: Which loss types (as regexes) should be excluded?
+    :return: A list of lists of strings, one sublist for each plot.
+    """
+    if totalOnly:
         lossTypes = [["loss", "val_loss"]]
     else:
         lossTypes = []
         for lt in history.keys():
             skip = False
-            for excl in args.exclude:
+            for excl in exclude:
                 if re.search(excl, lt):
                     skip = True
             if skip:
@@ -146,6 +144,20 @@ def main() -> None:
                     lossTypes.append([lt, "val_" + lt])
                 else:
                     lossTypes.append([lt,])
+    return lossTypes
+
+
+
+def main() -> None:
+    """Make the plots."""
+    args = getParser().parse_args()
+    if args.verbose:
+        logUtils.setVerbosity("INFO")
+    else:
+        logUtils.setVerbosity("WARNING")
+    with open(args.json, "r") as fp:
+        history = json.load(fp)
+    lossTypes = getTypes(history, args.total_only, args.exclude)
     if "counts-loss-weight" in history:
         reweightCountsLosses(history, lossTypes)
 

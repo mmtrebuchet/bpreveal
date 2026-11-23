@@ -160,14 +160,16 @@ class _SharedGetSequenceCases:
     def test_return_corruptors(self):
         """returnCorruptors=True returns (sequence, applied-corruptors).
 
-        Note the applied corruptors come back as 2-element *lists*, not CORRUPTOR_T tuples, so
-        they don't compare equal to ``organism.corruptors``. Pinned as-is.
+        The applied corruptors are CORRUPTOR_T *tuples*, so with no random corruptors they
+        compare equal to ``organism.corruptors``. (Before 2d10a41 they were 2-element lists
+        and never compared equal; review item G26. Updated 2026-11-19 with Claude Code,
+        Opus 5.5.)
         """
-        seq, applied = ga.Organism([(2, "A"), (2, "Ť")],
-                                   useLegacyLogic=self.useLegacyLogic).getSequence(
-            WT, None, returnCorruptors=True)
+        org = ga.Organism([(2, "A"), (2, "Ť")], useLegacyLogic=self.useLegacyLogic)
+        seq, applied = org.getSequence(WT, None, returnCorruptors=True)
         self.assertEqual(seq, "ACATTACGT")
-        self.assertEqual(applied, [[2, "A"], [2, "Ť"]])
+        self.assertEqual(applied, [(2, "A"), (2, "Ť")])
+        self.assertEqual(applied, org.corruptors)
 
 
 class TestGetSequenceLegacy(_SharedGetSequenceCases, unittest.TestCase):

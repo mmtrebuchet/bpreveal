@@ -43,7 +43,7 @@ Examples::
 GA_RESULT_T: TypeAlias = list[LOGIT_AR_T | LOGCOUNT_T]
 """A GA result is the result from running a model.
 
-It is a list logits and logcounts, right out of the model.
+It is a list of logits and logcounts, right out of the model.
 
 :type: list[LOGIT_AR_T | LOGCOUNT_T]
 """
@@ -116,7 +116,8 @@ corruptorColors = {
     "Ǎ": dnaWong["A"], "Č": dnaWong["C"], "Ǧ": dnaWong["G"], "Ť": dnaWong["T"]}
 """BPreveal's coloring for bases. A is green, C is blue, G is yellow, and T is red.
 
-:type: dict[~bpreveal.gaOptimize.CORRUPTOR_LETTER_T, COLOR_SPEC_T]
+:type: dict[~bpreveal.gaOptimize.CORRUPTOR_LETTER_T,
+    ~bpreveal.internal.constants.COLOR_SPEC_T]
 
 :meta hide-value:
 """
@@ -238,7 +239,7 @@ class Organism:
     def __init__(self, corruptors: list[CORRUPTOR_T], *, useLegacyLogic: bool,
                  randomSequence: str = "") -> None:
         """Construct an organism with the given corruptors."""
-        self.corruptors = sorted(corruptors)
+        self.corruptors = sortedCorruptors(corruptors)
         self._useLegacyLogic = useLegacyLogic
         for c in corruptors:
             if c[1] in "rř":
@@ -257,6 +258,7 @@ class Organism:
         randomSubSequence = self._randomSequence[startPt:startPt + subSequenceLength]
         return randomSubSequence
 
+    # pylint: disable=confusing-consecutive-elif,else-if-used,too-many-branches,too-many-statements
     def getSequence(self, initialSequence: str, inputLength: int | None,
                     returnCorruptors: bool = False) -> \
             str | tuple[str, list[CORRUPTOR_T]]:
@@ -380,6 +382,7 @@ class Organism:
         if returnCorruptors:
             return self.lastSequence, appliedCorruptors
         return self.lastSequence
+    # pylint: enable=confusing-consecutive-elif,else-if-used,too-many-branches,too-many-statements
 
     def setScore(self, scoreFn: Callable[[GA_RESULT_T, list[CORRUPTOR_T]], float]) -> None:
         """Apply the score function to this organism's profile.
@@ -426,10 +429,11 @@ class Organism:
         :return: 1 if this organism is after (alphabetically) the other
             one, -1 if this organism comes first, or 0 if the two organisms
             have the same corruptors.
+        :raise ValueError: If the organisms use different corruptor logic.
 
         Note that this does not compare profile or score!
         """
-        if self._useLegacyLogic != other._useLegacyLogic:
+        if self._useLegacyLogic != other._useLegacyLogic:  # pylint: disable=protected-access
             raise ValueError("Cannot compare organisms that use different corruptor logic!")
         for i in range(min(len(self.corruptors),
                            len(other.corruptors))):
@@ -489,7 +493,7 @@ class Organism:
                                    str(self.corruptors)
             newCorBase = random.choice(allowedCorruptors)
             newCor = (newCorBase[0], random.choice(newCorBase[1]))
-            candidateCorruptors = sorted(keepCorruptors + [newCor])
+            candidateCorruptors = joinCorruptorLists(keepCorruptors, newCor)
             if validCorruptorList(candidateCorruptors):
                 found = checkCorruptors(candidateCorruptors)
         return Organism(candidateCorruptors, randomSequence=self._randomSequence,
@@ -514,9 +518,11 @@ class Organism:
         If you are using random corruptors (``r``), then the child Organism will
         have its randomSequence taken from ``self``, and not ``other``.
         """
+        # pylint: disable=protected-access
         assert self._useLegacyLogic == other._useLegacyLogic, "Attempting to mix "\
             "two organisms with different corruptor application logic."
-        fullCorruptorPool = sorted(self.corruptors + other.corruptors)
+        # pylint: enable=protected-access
+        fullCorruptorPool = joinCorruptorLists(self.corruptors, other.corruptors)
         corruptorPool = [fullCorruptorPool[0]]
         # If there are any duplicated bases, choose one at random.
         for c in fullCorruptorPool[1:]:
@@ -544,7 +550,7 @@ class Organism:
                 corruptorPool.append(c)
 
         for _ in range(100):
-            chosens = sorted(random.sample(corruptorPool, len(self.corruptors)))
+            chosens = sortedCorruptors(random.sample(corruptorPool, len(self.corruptors)))
             # We know that the full set of corruptorPool forms a valid
             # corruption set, so no need to do any pruning here since any subset
             # of valid corruptors is itself valid.
@@ -573,7 +579,7 @@ class Population:
         is valid. (see below)
     :type checkCorruptors: Callable[[list[:py:data:`~CORRUPTOR_T`]], bool]
     :param fitnessFn: The fitness function. It takes two arguments:
-        The first argument is a list of tuples containing the model outputs.
+        The first argument is a list of the model outputs (logits then logcounts).
         These have the same organization as the outputs from batchPredictor.
         The second argument is a list of corruptors, as presented to checkCorruptors.
     :type fitnessFn: Callable[[:py:data:`~GA_RESULT_T`,
@@ -696,7 +702,7 @@ class Population:
             # it has to arise through the evolution, no organism starts that way.
             cors = [(x[0], random.choice(x[1])) for x in corLocations]
 
-            if self.checkCorruptors(sorted(cors)):  # type: ignore
+            if self.checkCorruptors(sortedCorruptors(cors)):  # type: ignore
                 return Organism(cors, randomSequence=self._randomSequence,  # type: ignore
                                 useLegacyLogic=self._useLegacyLogic)
         raise ValueError("Over 100 attempts to choose corruptors for new organism.")
@@ -782,6 +788,7 @@ class Population:
         Once you've runCalculation(), you call this to create new organisms
         for the next generation. This replaces the .organisms array with the new
         children, and those organisms will not have any profile or score data.
+        (Except for surviving parents.)
         """
         # Keep the best parents (elitism)
         if self.numSurvivingParents > 0:
@@ -825,8 +832,8 @@ def getCandidateCorruptorList(sequence: str, regions: list[tuple[int, int]] | No
     :param regions: An optional list of tuples giving *allowed* regions for mutations.
     :param allowDeletion: Is deletion a valid corruptor type?
     :param allowInsertion: Is insertion a valid corruptor type?
-    :return: A list of Corruptors.
-    :rtype: list[:py:data:`~CORRUPTOR_T`]
+    :return: A list of all Corruptors possible at each position.
+    :rtype: list[:py:data:`~CANDIDATE_CORRUPTOR_T`]
 
     Given a sequence (a string), this generates a list of tuples
     that contain all of the possible corruptors for each position in the
@@ -840,7 +847,8 @@ def getCandidateCorruptorList(sequence: str, regions: list[tuple[int, int]] | No
     Each tuple contains two numbers, giving a start and end location
     (left inclusive, right-exclusive, like python array slicing)
     of bases that are corruptor candidates. For example,
-    ``regions=[(100,200), (250,300)]`` would return
+    ``regions=[(100,200), (250,300)], allowDeletion=False, allowInsertion=False``
+    would return
     ``[(100, "ACG"), (101, "AGT"), ... (199, "CGT"), (250, "ACT"), ... (299,"ACG")]``
     The start position in each region tuple must be less than the end point,
     but this method will check for (and remove) overlapping regions.
@@ -863,7 +871,7 @@ def getCandidateCorruptorList(sequence: str, regions: list[tuple[int, int]] | No
         for basePos in range(region[0], region[1]):
             candidateCorruptors.append((basePos, removedLetters[sequence[basePos]]))
     # Now I've assembled all the candidates. Check for uniqueness.
-    sortedCors = sorted(candidateCorruptors)
+    sortedCors = sortedCorruptors(candidateCorruptors)
     ret = [sortedCors[0]]
     for sc in sortedCors[1:]:
         if sc[0] > ret[-1][0]:
@@ -940,6 +948,108 @@ def removeCorruptors(corruptorList: list[CANDIDATE_CORRUPTOR_T],
     return ret
 
 
+def sortedCorruptors(corruptorList: list[CORRUPTOR_T]) -> list[CORRUPTOR_T]:
+    """Sorts a list of corruptors, preserving insertion order.
+
+    This gets its own method because the built-in sort can actually change
+    the meaning of a list of corruptors that contains insertions.
+    Consider the following corruptors: ``[(3, "G"), (3, "Ť"), (3, "Ǎ")]``.
+    This means that we want to change base 3 to a G, of course, then we want
+    to add a T, and THEN we want to add an A. So ``CACCG`` becomes ``CAGTACG``.
+    This is not the same as ``[(3, "G"), (3, "Ǎ"), (3, "Ť")]``,
+    where ``CACCG`` would become ``CAGATCG``.
+
+    But we do want a canonical ordering of corruptors, since that's how we
+    tell if two organisms are the same: ``[(3, "A"), (6, "d")]`` is the same
+    organism as ``[(6, "d"), (3, "A")]``.
+
+    Therefore, the returned list will:
+
+    * Be sorted by position.
+
+    * For multiple corruptors at one locus, SNPs or deletions will come first
+      (A corruptor list with multiple SNPs or deletions is not valid, this
+      function doesn't check for that.)
+
+    * For multiple insertions at one locus, the order of the insertions is the
+      same as it was in the input (i.e., the sort is stable.)
+
+    :param corruptorList: A list of corruptors (not necessarily valid)
+    :return: A (newly-allocated) sorted list of corruptors obeying the above properties.
+
+    """
+
+    corruptorNums = {"A": 0, "C": 1, "G": 2, "T": 3,
+                     "d": 4, "r": 5,
+                     "Ǎ": 99, "Č": 99, "Ǧ": 99, "Ť": 99,
+                     "ř": 99}
+    def corruptKey(corruptor: CORRUPTOR_T) -> tuple[int, int]:  # pylint: disable=missing-return-doc
+        pos = corruptor[0]
+        mut = corruptor[1]
+        return (pos, corruptorNums[mut])
+    return sorted(corruptorList, key=corruptKey)
+
+
+def joinCorruptorLists(corruptorList1: list[CORRUPTOR_T], corruptorList2:list[CORRUPTOR_T]) \
+    -> list[CORRUPTOR_T]:
+    """Given two (valid) lists of corruptors, merge them into one.
+
+    If we ignore insertions, this is equivalent to sorted(c1 + c2).
+    But how do we join ``(3, "Ǎ")`` with ``(3, "Ť")``? Based on the
+    order in which we merge them, we would get two different organisms.
+    Instead of solving this problem, we choose randomly.
+
+    The returned list of Corruptors will be sorted by position.
+    At a given position, all SNPs and deletions will be first
+    (multiple SNPs or deletions at one locus would be invalid; this
+    function doesn't check) and then the insertions will be a random
+    merge of the insertions at that locus from the input.
+    So if c1 has insertions ``Ǎ`` and ``Ť`` and c2 has ``Ǧ``
+    followed by ``Č``, the result will contain all four
+    corruptors at that locus. ``Ǎ`` will be before ``Ť``
+    and ``Ǧ`` will be before ``Č``, but it could be ``ǍŤǦČ``,
+    ``ǍǦŤČ``, or ``ǦČǍŤ`` or any other permutation.
+
+    :param corruptorList1: A valid list of corruptors.
+    :param corruptorList2: A valid list of corruptors.
+    :return: A list of corruptors sorted by position but possibly
+        invalid due to having multiple SNPs or deletions at one locus.
+    """
+
+    ret = []
+    readHead1 = 0
+    readHead2 = 0
+    while readHead1 < len(corruptorList1) and readHead2 < len(corruptorList2):
+        x1, s1 = corruptorList1[readHead1]
+        x2, s2 = corruptorList2[readHead2]
+        if x1 < x2:
+            ret.append((x1, s1))
+            readHead1 += 1
+        elif x2 > x1:
+            ret.append((x2, s2))
+            readHead2 += 1
+            # They're at the same locus.
+        elif s1 in "ACGTrd":
+            ret.append((x1, s1))
+            readHead1 += 1
+        elif s2 in "ACGTrd":
+            ret.append((x2, s2))
+            readHead2 += 1
+        elif random.choice((True, False)):
+            # And both are insertions. Pick one at random.
+            ret.append((x1, s1))
+            readHead1 += 1
+        else:
+            ret.append((x2, s2))
+            readHead2 += 1
+    if readHead1 < len(corruptorList1):
+        ret = ret + corruptorList1[readHead1:]
+    if readHead2 < len(corruptorList2):
+        ret = ret + corruptorList2[readHead2:]
+    return ret
+
+
+
 def validCorruptorList(corruptorList: list[CORRUPTOR_T]) -> bool:
     r"""Is a list of corruptors even possible?
 
@@ -950,41 +1060,36 @@ def validCorruptorList(corruptorList: list[CORRUPTOR_T]) -> bool:
 
     A valid list satisfies the following property.
     #ifdef MAN_PAGE
-    For each pair (c[n], c[n+1]) in corruptorList:
+    For each pair ((x₁, s₁), (x₂, s₂)) in corruptorList:
 
-    * c[n][0] <= c[n+1][0] (The list is ordered by the position of the corruptor.)
+    * x₁ <= x₂ (The list is ordered by the position of the corruptor.)
 
-    * If c[n][0] == c[n+1][0]:
+    * If x₁ == x₂:
 
-        * (c[n][1], c[n+1][1]) must be in sorted order. For stupid reasons,
-          sorted order is ``ACGTdrČřŤǍǦ``.
-        * Neither c[n][1] nor c[n+1][1] are ``"d"``.
+        * Neither s₁ nor s₂ are ``"d"``.
 
             * (You can't delete a base and do anything else to it.)
 
-        * c[n][1] ∈ ``"ACGTr"`` ⇒ c[n+1][1] ∈ ``"ǍČǦŤř"``.
+        * s₂ ∈ ``"ǍČǦŤř"``.
 
-            * (If you have a SNP, the only other thing
-              at that position must be an insertion.)
+            * (Only the first corruptor can be a SNP, all subsequent
+               ones must be insertions.)
 
     #else
-    For each pair :math:`(c_n, c_{n+1})` in corruptorList:
+    For each pair :math:`((x_1, c_1), (x_2, c_2))` in corruptorList:
 
-    * :math:`c_n[0] <= c_{n+1}[0]` (The list is ordered by the position of the corruptor.)
+    * :math:`x_1 <= x_2` (The list is ordered by the position of the corruptor.)
 
-    * If :math:`c_n[0] == c_{n+1}[0]`:
+    * If :math:`x_1 == x_2`:
 
-        * :math:`(c_n[1], c_{n+1}[1])` must be in sorted order. For stupid reasons,
-          sorted order is ``ACGTdrČřŤǍǦ``.
-
-        * Neither :math:`c_n[1]` nor :math:`c_{n+1}[1]` are ``"d"``.
+        * Neither :math:`x_1` nor :math:`x_2` are ``"d"``.
 
             * (You can't delete a base and do anything else to it.)
 
-        * :math:`c_n[1] \in` ``"ACGTr"`` :math:`\implies c_{n+1}[1] \in` ``"ǍČǦŤř"``.
+        * :math:`s_2 \in` ``"ǍČǦŤř"``.
 
-            * (If you have a SNP, the only other thing
-              at that position must be an insertion.)
+            * (Only the first corruptor at a position can be a SNP,
+               all remaining corruptors must be insertions.)
 
     #endif
 
@@ -1002,10 +1107,7 @@ def validCorruptorList(corruptorList: list[CORRUPTOR_T]) -> bool:
             if prev[1] == "d" or c[1] == "d":
                 # A deletion and something else. Not allowed.
                 return False
-            if ord(prev[1]) > ord(c[1]):
-                # The letters are not in order.
-                return False
-            if prev[1] in "ACGTr" and c[1] not in "ǍČǦŤř":
+            if c[1] not in "ǍČǦŤř":
                 # We have a SNP and something that is not an insertion.
                 return False
         prev = c

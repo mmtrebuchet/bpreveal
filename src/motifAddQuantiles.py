@@ -42,8 +42,7 @@ short_name
 
 contrib_magnitude
     The total contribution across this trimmed motif instance. A higher
-    value means more motif contribution. 
-    (Technically, it's ``sum(abs(PSSM + 0.01))``.)
+    value means more motif contribution.
 
 strand
     A single character indicating if the motif was on the positive or negative
@@ -66,8 +65,8 @@ region_index
     :py:mod:`motifSeqletCutoffs<bpreveal.motifSeqletCutoffs>`).
 
 seq_match
-    The information content of the sequence
-    match to the motif's pwm.
+    The log-odds of the sequence match to the motif's pwm.
+    (Technically, it's ``sum(abs(PSSM + 0.01))``.)
 
 contrib_match
     The continuous Jaccard similarity
@@ -87,9 +86,9 @@ contrib_match_quantile
 contrib_magnitude_quantile
     Given the total L1 magnitude of contribution across a mapped hit, calculate
     the quantile value of this magnitude, given the distribution of seqlets
-    corresponding to theTF-MoDISco pattern.
+    corresponding to the TF-MoDISco pattern.
 
-If ``modisco-window`` was not provided to to
+If ``modisco-window`` was not provided to
 :py:mod:`motifSeqletCutoffs<bpreveal.motifSeqletCutoffs>`, the chrom, start,
 and end columns are meaningless.
 

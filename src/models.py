@@ -328,15 +328,15 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
         This is the file that is saved when you generate the transformation model,
         and internally comprises both the solo model and a transformation.
 
-    :return: Three kmodels.
+    :return: A list containing two kmodels and a list of output tensors from the solo.
 
         * The first is the combined output, i.e., the COMBINED node in the
           graph above. Input to this model is a (batch x inputLength x NUM_BASES) tensor
           of one-hot encoded DNA. Output is a list of (profilePreds,
           profilePreds, profilePreds,... , countPreds, countPreds,
-          countPreds...). profilePreds is a tensor of shape (batch x numTasks x
-          outputLength), containing the logits of the profile values for each
-          task. countsPreds is a tensor of shape (batch x numTasks) containing
+          countPreds...). profilePreds is a tensor of shape (batch x outputLength x
+          numTasks), containing the logits of the profile values for each
+          task. countsPreds is a tensor of shape (batch x 1) containing
           the log counts for each task.
 
         * The second is the bias-free model, RESIDUAL MODEL in the graph above.
