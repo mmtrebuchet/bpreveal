@@ -77,7 +77,7 @@ class TestSchemaTestcases(unittest.TestCase):
                             f"unexpectedly validated against unrelated schema {otherName!r}")
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"schema"})  # tags added with Claude Code, 2026-11-24
 
 
 if __name__ == "__main__":

@@ -467,18 +467,18 @@ def normalizeProfileColor(colorSpec: DNA_COLOR_SPEC_T | COLOR_SPEC_T |  # noqa
 
     """
     match colorSpec:
-        case {"A": aColor, "C": cColor, "G": gColor, "T": tColor}:
-            a = aColor
-            c = cColor
-            g = gColor
-            t = tColor
-            n = bprcolors.defaultProfile
         case {"A": aColor, "C": cColor, "G": gColor, "T": tColor, "N": nColor}:
             a = aColor
             c = cColor
             g = gColor
             t = tColor
             n = nColor
+        case {"A": aColor, "C": cColor, "G": gColor, "T": tColor}:
+            a = aColor
+            c = cColor
+            g = gColor
+            t = tColor
+            n = bprcolors.defaultProfile
         case [dict(), *_]:
             ret = []
             for cv in colorSpec:
@@ -487,7 +487,8 @@ def normalizeProfileColor(colorSpec: DNA_COLOR_SPEC_T | COLOR_SPEC_T |  # noqa
                 else:
                     ret.append({"A": cv, "C": cv, "G": cv, "T": cv, "N": cv})
             return ret
-        case [list() | tuple(), *_]:
+        case [list() | tuple() | str(), *_]:
+            # str() for string color names, like "red", "blue", "#00CC00".
             ret = []
             for cv in colorSpec:
                 ret.append({"A": cv, "C": cv, "G": cv, "T": cv, "N": cv})

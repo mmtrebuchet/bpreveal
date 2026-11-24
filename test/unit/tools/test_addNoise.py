@@ -133,7 +133,7 @@ class TestAddNoise(unittest.TestCase):
                                               self.inp[f"head_{i}"][src])
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

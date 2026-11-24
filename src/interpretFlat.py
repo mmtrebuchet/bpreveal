@@ -60,10 +60,14 @@ profile-task-ids
     Lists which of the profile predictions (i.e., tasks) from the specified
     head you want considered. Almost always, you should include all of the
     profiles. For a single-task head, this would be ``[0]``, and for a two-task
-    head this would be ``[0,1]``.
+    head this would be ``[0,1]``. You only need this if you specify
+    ``profile-h5``.
 
 profile-h5, counts-h5
     These are the names of the output files that will be saved to disk.
+    At least one is required; if you only provide one output name, then
+    the other calculation will not run and you can get a performance boost.
+
 
 num-shuffles
     This is the number of background samples that should be used for

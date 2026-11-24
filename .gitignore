@@ -5,6 +5,8 @@ dist
 # Its data lives in demoData/ (ignored below), distributed as a tarball.
 /test/*
 !/test/unit/
+# etc/runTests.py's run logs, failed.txt and review figures (also covered by /test/* above).
+/test/output/
 __pycache__/
 scratch
 claude/*

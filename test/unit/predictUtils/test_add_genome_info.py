@@ -112,7 +112,7 @@ class TestGenomeMetadata(_GenomeFixtureMixin, unittest.TestCase):
             self.assertEqual(chromNameToIndex[_asStr(rawName)], i)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

@@ -3,7 +3,15 @@
         "A": <color-spec>,
         "C": <color-spec>,
         "G": <color-spec>,
-        "T": <color-spec>
+        "T": <color-spec>,
+        «"N": <color-spec>,»
+        «"Ǎ": <color-spec>,»
+        «"Č": <color-spec>,»
+        «"Ǧ": <color-spec>,»
+        «"Ť": <color-spec>,»
+        «"d": <color-spec>,»
+        «"r": <color-spec>,»
+        «"ř": <color-spec>,»
     }
 
 <color-spec> ::=
@@ -14,6 +22,7 @@
   | {"ibm": <integer>}
   | {"wong": <integer>}
   | [<number>, <number>, <number>«, <number>»]
+  | <string>
 
 <list-of-sequence-color-spec> ::=
     <sequence-color-spec>«, <list-of-sequence-color-spec>»

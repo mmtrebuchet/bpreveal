@@ -52,7 +52,8 @@ These are the tools that you'll use after you've trained your models.
 
 :py:mod:`interpretFlat<bpreveal.interpretFlat>`
     Generates shap scores of the same type as BPNet. Hypothetical contributions
-    for each base are written to a modisco-compatible h5.
+    for each base are written to an h5 file; to use these with MoDISco you
+    will need to run :py:mod:`shapToNumpy<bpreveal.shapToNumpy>`.
 
 :py:mod:`interpretPisa<bpreveal.interpretPisa>`
     Runs an all-to-all shap analysis on the given bed regions or fasta

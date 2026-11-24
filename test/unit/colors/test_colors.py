@@ -74,7 +74,7 @@ class TestParseSpec(unittest.TestCase):
         self.assertEqual(colors.parseSpec((0.1, 0.2, 0.3, 0.4)), (0.1, 0.2, 0.3, 0.4))
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

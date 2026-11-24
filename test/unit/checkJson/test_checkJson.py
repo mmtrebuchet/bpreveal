@@ -120,7 +120,7 @@ class TestCheckJson(unittest.TestCase):
         self.assertEqual(_groups(proc.stdout), {"prepareBed": [self.exprConfig]})
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"schema"})
 
 
 if __name__ == "__main__":

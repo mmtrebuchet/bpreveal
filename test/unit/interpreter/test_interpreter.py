@@ -519,7 +519,7 @@ class TestEvalFile(unittest.TestCase):
         bpreveal.schema.prepareBed.validate(got)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

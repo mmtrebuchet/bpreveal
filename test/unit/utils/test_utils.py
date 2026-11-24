@@ -97,7 +97,7 @@ class TestOneHotCustomAlphabet(unittest.TestCase):
             oneHotDecode(oneHotEncode("ACGT"), alphabet="ACG")
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

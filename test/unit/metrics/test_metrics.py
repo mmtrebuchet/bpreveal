@@ -335,7 +335,7 @@ class TestMetricsCli(unittest.TestCase):
         self.assertGreater(good["counts-pearson"], 0.95)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"slow"})
 
 
 if __name__ == "__main__":

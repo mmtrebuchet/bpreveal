@@ -266,8 +266,8 @@ def percentileStats(name: str, vector: np.ndarray, jsonDict: dict,
     Doesn't return anything, but does put information in jsonDict.
     """
     quantileCutoffs = np.linspace(0, 1, 5)
-    if vector.shape[0] < 5:
-        vector = np.zeros((5,))
+    if vector.shape[0] == 0:
+        vector = np.zeros((1,))
     quantiles = np.quantile(vector, quantileCutoffs)
     jsonDict[name] = {"quantile-cutoffs": list(quantileCutoffs),
                       "quantiles": list(quantiles)}
@@ -339,6 +339,11 @@ def receiveThread(numRegions: int, outputQueue: CrashQueue,
     else:
         outputFp = open(outputFile, "w")  # pylint: disable=consider-using-with
     w = not jsonOutput
+    if w:
+        reference = jsonDict["reference"]
+        predicted = jsonDict["predicted"]
+        regions = jsonDict["regions"]
+        outputFp.write(f"reference {reference} predicted {predicted} regions {regions}\n")  # noqa: T201
     percentileStats("mnll", mnlls, jsonDict, header=w, write=w, outputFp=outputFp)
     percentileStats("jsd", jsds, jsonDict, header=False, write=w, outputFp=outputFp)
     percentileStats("pearsonr", pearsonrs, jsonDict, header=False, write=w, outputFp=outputFp)
@@ -348,7 +353,7 @@ def receiveThread(numRegions: int, outputQueue: CrashQueue,
         countsSpearman = scipy.stats.spearmanr(referenceCounts, predictedCounts)
     else:
         countsPearson = countsSpearman = [np.nan, np.nan]
-    if not jsonOutput:
+    if w:
         outputFp.write(f"Counts pearson \t{countsPearson[0]:10f}\n")
         outputFp.write(f"Counts spearman\t{countsSpearman[0]:10f}\n")
     else:
@@ -381,8 +386,6 @@ def runMetrics(reference: str, predicted: str, regions: str, threads: int, apply
     regionQueue = CrashQueue()
     resultQueue = CrashQueue()
     numberQueue = CrashQueue()
-    if not jsonOutput:
-        print(f"reference {reference} predicted {predicted} regions {regions}")  # noqa: T201
     regionThread = Process(target=regionGenThread,
                            args=(regions, regionQueue, threads, numberQueue),
                            daemon=True)

@@ -31,7 +31,7 @@ max-quantile, min-quantile
     threshold which regions are included in the output.
     First, all of the counts in the given regions are computed (which takes
     a while!), and then the given quantile is computed.
-    Quantiles are computed independently for each head.
+    Quantiles are computed independently for each head and each split.
     If a region exceeds these bounds for *any* head, it is not included in
     the output files.
 
@@ -170,7 +170,7 @@ it check to see if you have flipped some columns in your input file.
 History
 -------
 
-The ``center`` resize mode was never correct and super confusing
+The ``start`` resize mode was never correct and super confusing
 so it was removed in 5.3.0. If you know what you're doing, use
 ``none``.
 
@@ -479,8 +479,8 @@ def filterByMinCounts(config: dict,  # pylint: disable=redundant-returns-doc
     """Filters the regions in smallRegionList based on the min-quantile or min-counts in the config.
 
     Rejects all regions having fewer than min-counts, or being below the min-quantile cutoff.
-    If negative-set-quantile is set, then it will also reject a fraction of the reads between
-    the minimum and negative-set cutoffs.
+    If negative-set-quantile is set, then it will also keep ``negative-set-include-fraction``
+    of the regions between the minimum and negative-set cutoffs.
 
     :param config: Straight from the configuration JSON.
     :param bigRegionsList: A list of intervals that have already been inflated to account for jitter
@@ -591,7 +591,7 @@ def validateRegions(config: dict, regions: pybedtools.BedTool,
         bigRegionsBed = pybedtools.BedTool(bigRegionsList)
         blacklist = pybedtools.BedTool(config["blacklist"])
         subtracted = bigRegionsBed.subtract(blacklist, A=True).saveas()
-        rejectedRegions.extend(bigRegionsBed.intersect(blacklist, wa=True))
+        rejectedRegions.extend(bigRegionsBed.intersect(blacklist, u=True))
         bigRegionsList = list(subtracted)
         logUtils.info(f"    Filtered for blacklist entries. {len(bigRegionsList)} remain.")
     # Now, we have the possible regions. Get their counts values.

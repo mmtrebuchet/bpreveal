@@ -142,7 +142,7 @@ class TestLengthCalc(unittest.TestCase):
         self.assertIn("Must provide one of --input-len or --output-len", proc.stderr)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

@@ -68,14 +68,14 @@ def main(config: dict) -> None:
         config=str(config))
     metric = minmaxMetric(
         config["head-id"], config["profile-task-ids"][0])
-    buffer = (config["output-length"] - config["input-length"]) // 2
+    buffer = (config["input-length"] - config["output-length"]) // 2
     # numShuffles is irrelevant for the ism backend, so I've set it to zero here.
     batcher = interpretUtils.InterpRunner(
         modelFname=config["model-file"], metrics=[metric],
         batchSize=16, generator=generator, savers=[saver],
         numShuffles=0, kmerSize=kmerSize,
         numThreads=3, backend="ism",
-        shuffler=makeShuffler(buffer, config["output-length"] - buffer)
+        shuffler=makeShuffler(buffer, config["input-length"] - buffer)
     )
     batcher.run()
 

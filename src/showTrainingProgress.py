@@ -228,7 +228,7 @@ class Screen:
 
     def printString(self, row: int, col: int, winName: str, text: str,
                     color: int | None = None) -> None:
-        """Print a given string at a location in a window.
+        r"""Print a given string at a location in a window.
 
         :param row: What row within the window should the string start at?
         :param col: What column should the string start at?
@@ -291,7 +291,7 @@ class Screen:
             self._debugWin.refresh()
 
     def updateStatus(self, winName: str) -> None:
-        """Update the status box to indicate which area is active.
+        r"""Update the status box to indicate which area is active.
         #ifdef MAN_PAGE
         :param winName: A character, one of ``BλEMDX``.
             If winName is ``X`` or ``F``, starts the shutdown process.

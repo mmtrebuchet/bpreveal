@@ -146,7 +146,7 @@ class OldModelForwardPassTest(unittest.TestCase):
             self.assertTrue(np.all(np.isfinite(outputs[i])))
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

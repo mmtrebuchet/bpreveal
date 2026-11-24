@@ -26,4 +26,4 @@ class Crash(unittest.TestCase):
         self.assertTrue(True)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())

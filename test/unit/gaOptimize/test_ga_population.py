@@ -176,7 +176,7 @@ class TestGaPopulation(unittest.TestCase):
                            f"best per generation {self.bestScores}")
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

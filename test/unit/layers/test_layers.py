@@ -71,7 +71,7 @@ class TestCountsLogSumExp(unittest.TestCase):
         self.assertIsInstance(rebuilt, CountsLogSumExp)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

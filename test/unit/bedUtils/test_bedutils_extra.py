@@ -324,7 +324,7 @@ class TestMetapeakWorkers(unittest.TestCase):
         np.testing.assert_allclose(got, self.reference(intervals), atol=1e-6)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

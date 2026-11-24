@@ -75,7 +75,7 @@ class TestLogitsToProfile(unittest.TestCase):
                 logitsToProfile(np.zeros((2, 3, 4), dtype=np.float32), 0.0)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

@@ -229,7 +229,7 @@ class TestTileGenome(unittest.TestCase):
             self.assertEqual(chromTiles[0], edge + _PAD)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

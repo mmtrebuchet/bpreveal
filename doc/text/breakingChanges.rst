@@ -12,12 +12,11 @@ BPReveal 7.0.0
 
 When BPReveal 7.0.0 is released, the following breaking changes will occur:
 
-1. Attempting to use a slice that goes beyond the limits of your PISA data will now
-   trigger an error. Has emitted a message since 5.1.0.
 2. Using an importance hdf5 from before version 4.0.0 will now result in an
    error instead of a deprecation warning.
 3. The value of ``useLegacyLogic`` in the :py:class:`Organism<bpreveal.gaOptimize.Organism>`
-   class will switch to ``False``.
+   and :py:class:`Population<bpreveal.gaOptimize.Population>`
+   class will become optional and default to ``False``.
 
 BPReveal 6.x
 ------------
@@ -35,10 +34,10 @@ When BPReveal 6.0.0 is released, the following breaking changes will occur:
    in the bin/ directory, and using them has emitted a warning since 4.0.0.
    In BPReveal 6.0.0, the symlinks will be removed.
 3. ``makePredictionsFasta`` and ``makePredictionsBed`` are old names for makePredictions.
-   They exist only as symlinks in the bin/ directory, and using them has emitted a
+   They exist only as symlinks in the bin/ and src/ directory, and using them has emitted a
    warning since 4.1.1. The old names will be removed.
 4. Not including a ``correct-receptive-field`` field in your config to interpretPisa will
-   no longer issue a warning - the correct receptive field will be applied by default.
+   no longer issue a message - the correct receptive field will be applied by default.
 5. If you want to get a tsv of seqlets from
    :py:mod:`motifSeqletCutoffs<bpreveal.motifSeqletCutoffs>`, you will need to provide a
    ``modisco-window`` parameter in the configuration json. Omitting this has issued
@@ -63,6 +62,8 @@ BPReveal 5.x
 BPReveal 5.3.0
 ^^^^^^^^^^^^^^
 
+When BPReveal 5.3.0 was released, the following breaking changes occurred:
+
 1. The ``descriptions`` dataset in interpretation h5 files now uses fixed-length strings
    and compression. If you're working with this dataset, you should load the whole thing
    into a list (or array) instead of indexing it directly.
@@ -72,16 +73,25 @@ BPReveal 5.3.0
    :py:class:`Organism<bpreveal.gaOptimize.Organism>` was fixed. To apply old
    corruptor lists, set ``useLegacyLogic`` to ``True``. Since old corruptors
    could change their effects, it is now required to specify which logic type
-   to use.
+   to use. Additionally, the way corruptors are sorted was changed so that
+   insertions maintain their order in the input (i.e., all insertions at a given
+   position compare equal and the sort is stable.)
 4. The ``randomSequence`` argument in :py:class:`Organism<bpreveal.gaOptimize.Organism>` and
    :py:class:`Population<bpreveal.gaOptimize.Population>` is now keyword-only.
 5. The ushuffle library was rewritten in Fortran (with AI assistance), and it uses
    a new random number generator, so new shuffles will not be identical to old ones.
 6. :py:func:`shuffleOHE<bpreveal.ushuffle.shuffleOHE>` now returns ``uint8`` arrays
    instead of ``int8``.
-4. The functions in ``bpreveal.internal.libushuffle`` were renamed and take different
+7. The functions in ``bpreveal.internal.libushuffle`` were renamed and taeke different
    arguments. Unless you called that library directly instead of going through
    :py:mod:`ushuffle<bpreveal.ushuffle>`, this does not affect you.
+8. Attempting to use a slice that goes beyond the limits of your PISA data will now
+   trigger an error. Has emitted a message since 5.1.0.
+9. The ``start`` resize mode for prepareBed, which was always confusing and error-prone
+   is gone entirely. Use ``none`` if you really know what you're doing.
+10. Several of the schemas became stricter. For example, you now can't have
+    ``revcomp-task-order`` with ``reverse-complement: false``. If this affects you,
+    your schemas were wrong to begin with.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^
@@ -100,7 +110,7 @@ BPReveal 5.2.1
 When BPReveal 5.2.1 was released, the following breaking changes occurred:
 
 1. The :py:mod:`slurm<bpreveal.tools.slurm>` module will no longer let you
-   set the environment name to `ml`, since the BPReveal module on Cerebro
+   set the environment name to ``ml``, since the BPReveal module on Cerebro
    is way old.
 2. Specifying an input-length that is too long for a model used to cause
    a crash, but now causes the input to be automatically cropped to the

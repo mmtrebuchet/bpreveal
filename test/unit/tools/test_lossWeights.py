@@ -117,7 +117,7 @@ class TestLossWeights(unittest.TestCase):
                 self.assertAlmostEqual(cpVal * newWeight, 0.12, places=5)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

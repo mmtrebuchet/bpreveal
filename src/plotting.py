@@ -609,10 +609,8 @@ def plotPisa(config: dict, fig: matplotlib.figure.Figure, validate: bool = True)
     genomeStartX = coords["genome-window-start"] + sliceStartX
     genomeEndX = coords["genome-window-start"] + sliceEndX
     shearMat = np.copy(cfg["pisa"]["values"][sliceStartY:sliceEndY, sliceStartX:sliceEndX])
-    if shearMat.shape != (coords["output-slice-width"], coords["input-slice-width"]):
-        logUtils.error("Your slice goes off the edge of the PISA data. Reduce your "
-                       "slice widths. Plotting will continue, but axes will be incorrect. "
-                       "This will trigger an error in BPReveal 6.0.0.")
+    assert shearMat.shape == (coords["output-slice-width"], coords["input-slice-width"]), \
+        "Your slice goes off the edge of the PISA data. Reduce your slice widths."
     logUtils.debug("Axes set. Drawing heatmap.")
     pisaCax = pu.addPisaPlot(shearMat=shearMat,
                              colorSpan=cfg["figure"]["color-span"],

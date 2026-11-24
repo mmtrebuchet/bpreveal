@@ -13,6 +13,10 @@ BPReveal 5.3.x
 BPReveal 5.3.0, 2026-10-29
 ''''''''''''''''''''''''''
 
+DEPRECATIONS:
+    * lossWeights was from a time before adaptive loss weighting. It is invalid
+      on .keras-style models and will be removed in 6.0.
+
 BREAKING CHANGES:
     * The format of the ``descriptions`` dataset in the h5 files from interpretFlat
       and interpretPisa was changed to a fixed-length string encoding so that it can
@@ -24,20 +28,38 @@ BREAKING CHANGES:
       ``useLegacyLogic = False``. It is now an error to not specify which type of logic
       to use. Use ``False`` for all projects going forward, ``True`` exists only for
       backward compatibility with corruptors that were designed before 5.3.0.
+    * The sorting logic for corruptors no longer alphabetizes the insertions at one locus,
+      because that made it impossible to describe certain multi-base insertions.
     * If you're using random sequences in your :py:class:`Organism<bpreveal.gaOptimize.Organism>`s,
       the ``randomSequence`` argument is now keyword-only.
+    * It is an error to use slice-width parameters for PISA plots and graphs that go
+      beyond the edge of your PISA data. (Was previously a warning.)
+    * prepareBed had a confusing ``start`` resize mode. It has been removed because it
+      never worked the way you thought it would.
+    * Several schemas were tightened. If you get validation errors, your schemas were
+      wrong to start with, the code is just informing you of that fact.
 
 ENHANCEMENTS:
     * Added support for storing the names of regions when you run ``interpretFlat``
       or ``interpretPisa`` from a bed file. This, in turn, lets you use a new
       ``description`` feature when making PISA plots to extract a single region
       from an h5 file that was generated from a bed containing many (differently-named)
-      regions.
+      regions. The :py:func:`loadPisa<bpreveal.utils.loadPisa>` function gained a
+      ``descriptions`` optional argument.
     * Prediction h5 files used to have a dataset called ``coords_stop`` whereas
       interpretation called it ``coords_end``. Now both files have both datasets
       so you don't have to remember which is which. (``coords_stop`` is a hardlink
       to ``coords_end`` so it doesn't take any additional space.) The repo now consistently
       refers to the last base in a region as ``end``.
+    * ushuffle was rewritten (by claude) in Fortran and it's no longer uses
+      global state so it's thread-safe. This did change the RNG, so the generated
+      shuffles won't be identical with previous ones.
+    * py:func:`writeBigwig<bpreveal.utils.writeBigwig>` now accepts both 1D (shape ``(N,)``)
+      and 2D (shape ``(N,1)``) input data.
+    * shiftPisa now checks to make sure that the two pisa h5s you're merging are actually from
+      the same coordinates.
+    * Claude wrote like a billion tests, they are now committed to the repo in the test/ directory.
+      To run them, there's a script at ``etc/runTest.py`` for you.
 
 BUG FIXES:
     * Fixed documentation to reflect the actual behavior of insertions at the same site as a SNP.
@@ -50,6 +72,20 @@ BUG FIXES:
       permissions to generated shell scripts.
     * kmer-preserving shuffles now work correctly if your OHE sequence includes all-zero
       bases (i.e., Ns).
+    * makePisaFigure now believes in PDF files.
+    * Several fixes to color-spec logic, particularly enabling matplotlib-style strings.
+    * The right-end trim point for motifs had an off-by-one that made all motif instances
+      one base too long.
+    * motifAddQuantiles no longer duplicates existing columns if run on a previously-analyzed file.
+    * H5BatchGenerator now checks that the input data are actually the size you say they are.
+    * makePisaFigure now actually checks that your config json is valid.
+    * The interpreter now tells you that it doesn't know about keyword arguments if
+      you try to use them, previously it silently ignored them.
+    * shapToNumpy has long claimed that it wrote compressed numpy arrays.
+      It was reminded that it actually had to do the compressing part.
+    * importing disableTensorflowLogging no longer silences `all` Python warnings.
+    * lengthCalc was informed that mutually exclusive arguments means that you can't just
+      pick your favorite argument if the user supplies both - you have to raise an error.
 
 
 CONTRIBUTORS:

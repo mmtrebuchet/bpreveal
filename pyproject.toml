@@ -87,7 +87,7 @@ trainTransformationModel = "bpreveal.trainTransformationModel:main"
 
 
 bestMotifsOnly = "bpreveal.tools.bestMotifsOnly:main"
-lossWeights = "bpreveal.tools.lossWeights:main"
+lossWeights = "bpreveal.tools.lossWeights:wrapMain"
 shiftPisa = "bpreveal.tools.shiftPisa:main"
 shiftBigwigs = "bpreveal.tools.shiftBigwigs:main"
 tileGenome = "bpreveal.tools.tileGenome:main"

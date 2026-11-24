@@ -85,4 +85,4 @@ class TearDownClassFails(unittest.TestCase):
         pass
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())

@@ -89,7 +89,7 @@ class TestMultinomialNll(unittest.TestCase):
                                _referenceNll(trueCounts, logits), places=4)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu"})
 
 
 if __name__ == "__main__":

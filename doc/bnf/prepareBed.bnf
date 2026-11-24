@@ -16,7 +16,7 @@
 
 <overlap-section> ::=
     "remove-overlaps" : true,
-   «"overlap-max-distance" : <integer>,»
+    "overlap-max-distance" : <integer>,
   | "remove-overlaps": false,
 
 <head-preparation-list> ::=

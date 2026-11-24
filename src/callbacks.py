@@ -151,7 +151,7 @@ class ApplyAdaptiveCountsLoss(Callback):
         array and it *must* be the first callback.
     """
 
-    # Straight from the json, with "INTERNAL_counts-loss-weight-variable".
+    # Straight from the json, with "INTERNAL_λ-variable".
     heads: list[dict]
     # 0 = don't change weights, 1 = ignore history, change weights very fast.
     aggression: float

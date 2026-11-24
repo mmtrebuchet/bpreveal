@@ -408,7 +408,7 @@ class TestReceptiveField(unittest.TestCase):
         self.assertLess(np.max(self.deltas[_INPUT_LENGTH - 1]), 1e-3)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

@@ -43,6 +43,8 @@ short_name
 contrib_magnitude
     The total contribution across this trimmed motif instance. A higher
     value means more motif contribution.
+    More precisely, it's the sum of contribution scores over the trimmed
+    window.
 
 strand
     A single character indicating if the motif was on the positive or negative
@@ -66,7 +68,8 @@ region_index
 
 seq_match
     The log-odds of the sequence match to the motif's pwm.
-    (Technically, it's ``sum(abs(PSSM + 0.01))``.)
+    (Technically, it's the sliding dot-product of the trimmed
+    motif instance against the pssm.)
 
 contrib_match
     The continuous Jaccard similarity

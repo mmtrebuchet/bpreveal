@@ -171,7 +171,7 @@ class TestIsmBackend(unittest.TestCase):
                 self.assertTrue(np.all(np.isnan(np.sum(outside, axis=2))))
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

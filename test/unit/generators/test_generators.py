@@ -141,7 +141,7 @@ class TestH5BatchGenerator(unittest.TestCase):
             self.generator.on_epoch_end()
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"slow"})
 
 
 if __name__ == "__main__":

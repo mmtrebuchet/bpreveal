@@ -26,6 +26,14 @@ the saved models against relations derived from the documentation rather than fr
   components.
 * ``makeLossPlots`` renders the solo history.
 
+Edited 2026-11-23 with Claude Code (Opus 5.5): the prepareTrainingData config no longer gives
+``revcomp-task-order``. With ``reverse-complement`` false the key was always ignored, and since
+3be9c14 the schema rejects it (review item T10).
+
+Edited 2026-11-24 with Claude Code (Opus 5.5): the ``makeLossPlots`` pngs are kept for review
+when ``BPREVEAL_TEST_FIGURE_DIR`` is set (``suiteSetup.keepFigureForReview``; ``etc/runTests.py
+--plots`` sets it), and the module is tagged ``plots``.
+
 Data
 ----
 Real yeast MNase-seq from the demo data: ``sacCer3.fa`` and the two fragment-endpoint tracks
@@ -195,7 +203,7 @@ class TestBiasWorkflow(unittest.TestCase):
                     "output-length": _OUTPUT_LENGTH, "max-jitter": _JITTER,
                     "reverse-complement": False, "verbosity": "WARNING",
                     "regions": bed, "output-h5": h5s[split, label],
-                    "heads": [{"bigwig-files": _BIGWIGS, "revcomp-task-order": "auto"}]},
+                    "heads": [{"bigwig-files": _BIGWIGS}]},
                     cls.tmpdir, f"prep_{split}_{label}")
         soloData = {"train-data": h5s["train", "solo"], "val-data": h5s["val", "solo"],
                     "verbosity": "WARNING"}
@@ -444,9 +452,11 @@ class TestBiasWorkflow(unittest.TestCase):
                 self.assertGreater(min(image.shape[:2]), 50)
                 # Not a blank canvas: something was drawn.
                 self.assertGreater(float(np.std(image[..., :3])), 0.01)
+                suiteSetup.keepFigureForReview(out, f"makeLossPlots_solo_{label}",
+                                               "training/test_bias_workflow.py")
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "plots", "slow"})
 
 
 if __name__ == "__main__":

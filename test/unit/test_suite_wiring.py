@@ -9,7 +9,9 @@ Two groups:
   module ends with the subprocess hook (otherwise its tests would run inside the runner
   process and could grab the GPU), every test directory is a package (otherwise discovery
   silently skips it), there is no ``__init__.py`` that would turn ``test/`` into a package
-  shadowing the standard library's ``test``, and ``demoDataPath`` fails loudly.
+  shadowing the standard library's ``test``, and ``demoDataPath`` fails loudly. Since
+  2026-11-24 (Claude Code, Opus 5.5) it also checks that every module declares tags that
+  ``etc/runTests.py`` can read, and that bad declarations are rejected.
 - ``TestReplay`` runs the deliberately misbehaving modules in ``suiteFixtures/`` through the
   hook and checks every outcome against a hand-written table: pass, fail, error, both kinds of
   skip, expected failure, unexpected success, failing subTests, setUpClass error and skip,
@@ -21,6 +23,7 @@ Run with the rest of the suite (``python -m unittest discover -s test/unit``), o
 import fnmatch
 import os
 import re
+import tempfile
 import unittest
 
 import suiteSetup
@@ -40,17 +43,20 @@ def _testFiles() -> list[str]:
     return sorted(found)
 
 
-def _runModule(moduleName: str, namePatterns: list[str] | None = None) -> unittest.TestResult:
+def _runModule(moduleName: str, namePatterns: list[str] | None = None,
+               buffer: bool = False) -> unittest.TestResult:
     """Load a whole module (which goes through its load_tests hook) and run it.
 
     :param moduleName: Dotted name relative to test/unit, e.g. "suiteFixtures.replayCrash".
     :param namePatterns: Optional ``-k`` style patterns for the loader.
+    :param buffer: Capture output, as ``-b`` and etc/runTests.py do.
     :return: The plain TestResult the stand-ins reported to.
     """
     loader = unittest.TestLoader()
     loader.testNamePatterns = namePatterns
     suite = loader.loadTestsFromName(moduleName)
     result = unittest.TestResult()
+    result.buffer = buffer
     suite.run(result)
     return result
 
@@ -75,8 +81,39 @@ class TestWiring(unittest.TestCase):
         for fname in _testFiles():
             with self.subTest(module=os.path.relpath(fname, suiteSetup.SUITE_DIR)):
                 with open(fname, "r", encoding="utf-8") as fp:
-                    self.assertRegex(fp.read(), _HOOK_RE,
-                                     "missing: load_tests = suiteSetup.subprocessLoadTests()")
+                    self.assertRegex(fp.read(), _HOOK_RE, "missing: load_tests = "
+                                     "suiteSetup.subprocessLoadTests(tags=...)")
+
+    # Added 2026-11-24 with Claude Code (Opus 5.5), for etc/runTests.py's tag selection.
+    def test_every_test_module_declares_readable_tags(self) -> None:
+        """etc/runTests.py reads each module's tags from its source; all must be readable."""
+        for fname in _testFiles():
+            with self.subTest(module=os.path.relpath(fname, suiteSetup.SUITE_DIR)):
+                self.assertLessEqual(suiteSetup.readDeclaredTags(fname),
+                                     suiteSetup.KNOWN_TAGS.keys())
+
+    def test_bad_tag_declarations_are_rejected(self) -> None:
+        """Missing, non-literal and unknown tags fail with a message naming the problem."""
+        hook = "load_tests = suiteSetup.subprocessLoadTests("
+        cases = [(hook + ")", "has no tags="),
+                 (hook + "tags=TAGS)", "literal"),
+                 (hook + 'tags={"gpuu"})', "unknown test tag"),
+                 (hook + 'tags="gpu")', "set of strings"),
+                 ("x = 1", "no 'load_tests")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "test_bad.py")
+            for source, message in cases:
+                with self.subTest(source=source):
+                    with open(path, "w", encoding="utf-8") as fp:
+                        fp.write(source + "\n")
+                    with self.assertRaisesRegex(ValueError, re.escape(message)):
+                        suiteSetup.readDeclaredTags(path)
+            with open(path, "w", encoding="utf-8") as fp:
+                fp.write(hook + "tags=set())\n")
+            self.assertEqual(suiteSetup.readDeclaredTags(path), frozenset())
+        # Checked at import too, for runs under plain unittest.
+        with self.assertRaisesRegex(ValueError, "unknown test tag"):
+            suiteSetup.subprocessLoadTests(tags={"bogus"})
 
     def test_every_test_directory_is_a_package(self) -> None:
         """Python 3.12 discovery silently skips directories without __init__.py."""
@@ -182,8 +219,22 @@ class TestReplay(unittest.TestCase):
             with self.subTest(test=testId):
                 self.assertIn("exit code 3", text)
 
+    # Added 2026-11-24 with Claude Code (Opus 5.5).
+    def test_buffered_runs_report_problems_outside_tests(self) -> None:
+        """Under -b, a crashed child and a tearDownClass error are reported, not raised.
 
-load_tests = suiteSetup.subprocessLoadTests()
+        TestResult reads its output-capture buffer when it formats an error. Reporting a
+        problem that belongs to no test (outside startTest/stopTest) used to raise
+        AttributeError there and stop the run; etc/runTests.py, which always buffers, found it.
+        """
+        crash = _byId(_runModule("suiteFixtures.replayCrash", buffer=True).errors)
+        self.assertIn("exit code 3", crash["suiteFixtures.replayCrash [subprocess exit]"])
+        outcomes = _byId(_runModule("suiteFixtures.replayOutcomes", buffer=True).errors)
+        self.assertTrue([tid for tid in outcomes if tid.startswith("tearDownClass")
+                         and tid.endswith("[in subprocess]")], sorted(outcomes))
+
+
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

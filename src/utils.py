@@ -427,7 +427,8 @@ def writeBigwig(bwFname: str, chromDict: dict[str, np.ndarray] | None = None,
     :param regionList: A list of ``(chrom, start, end)`` tuples giving the
         locations where the data should be saved.
     :param regionData: An iterable with the same length as ``regionList``.
-        The ith element of ``regionData`` will be
+        The ith element of ``regionData`` should have shape ``(region-length,)``
+        or ``(region-length, 1)`` and it will be
         written to the ith location in ``regionList``.
     :param chromSizes: A dict mapping chromosome name → chromosome size.
 
@@ -443,7 +444,7 @@ def writeBigwig(bwFname: str, chromDict: dict[str, np.ndarray] | None = None,
         chromDict = blankChromosomeArrays(bwHeader=chromSizes)
         for i, r in enumerate(regionList):
             chrom, start, end = r
-            chromDict[chrom][start:end, 0] = regionData[i]
+            chromDict[chrom][start:end, 0] = np.reshape(regionData[i], (end - start,))
     else:
         chromSizes = {}
         for c in chromDict.keys():

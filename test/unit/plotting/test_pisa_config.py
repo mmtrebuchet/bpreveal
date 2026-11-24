@@ -190,7 +190,7 @@ class TestPlotPisaRender(unittest.TestCase):
         self.assertIn("pisa", result["axes"])
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

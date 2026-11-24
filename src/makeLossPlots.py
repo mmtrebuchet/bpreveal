@@ -37,7 +37,7 @@ def getParser() -> argparse.ArgumentParser:
         "--exclude",
         help="(optional) Don't include loss plots from these components of the loss. "
              "Specified as a regex, may be specified multiple times.",
-        action="append",
+        action="extend",
         nargs="+",
         type=str,
         default=[])

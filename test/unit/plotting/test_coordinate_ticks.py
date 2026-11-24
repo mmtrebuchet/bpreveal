@@ -72,7 +72,7 @@ class TestLabelMassaging(unittest.TestCase):
         self.assertEqual(got, ["180,924,000", "’200", "’400", "180,924,600"])
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

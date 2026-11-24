@@ -987,6 +987,7 @@ class FlatBedGenerator(Generator):
         startPos = r.start - padding
         endPos = startPos + self.inputLength
         seq = self.genome.fetch(r.chrom, startPos, endPos)
+        assert len(seq) == self.inputLength, f"Region {r} runs off end of its chromosome."
         oneHot = utils.oneHotEncode(seq)
 
         ret = Query(oneHot, None, self.readHead, r.name, r.chrom, startPos, endPos)

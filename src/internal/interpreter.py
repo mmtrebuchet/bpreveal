@@ -325,8 +325,7 @@ def _evalAttr(value: ast.expr, attr: str, env: ENV_T) -> EVAL_RET_T:
                 if fieldName is not None and ("." in fieldName or "[" in fieldName):
                     raise SyntaxError("Cannot include attributes or indexing in format strings.")
                 formatSpec = f[2]
-                if formatSpec is not None and ("." in formatSpec or "[" in formatSpec \
-                                               or "{" in formatSpec):
+                if formatSpec is not None and "{" in formatSpec:
                     raise SyntaxError("Cannot include attributes or indexing in format strings.")
             return lambda args: evalValue.format(*args)
         case _:

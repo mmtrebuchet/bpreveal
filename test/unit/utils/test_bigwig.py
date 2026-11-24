@@ -135,7 +135,7 @@ class TestWriteBigwigRoundTrip(unittest.TestCase):
         np.testing.assert_allclose(self._readValues(path, "chrL", 0, 3), [1.0, 2.0, 3.0])
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

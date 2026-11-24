@@ -124,7 +124,7 @@ class TestMultiheadFastaPredictions(unittest.TestCase):
                                                      - self.direct[_NUM_HEADS + j])), 0.1)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

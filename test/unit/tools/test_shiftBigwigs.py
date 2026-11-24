@@ -147,7 +147,7 @@ class TestShiftBigwigs(unittest.TestCase):
         self.assertLessEqual(peakLag, 180)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

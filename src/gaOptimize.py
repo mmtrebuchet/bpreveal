@@ -239,7 +239,10 @@ class Organism:
     def __init__(self, corruptors: list[CORRUPTOR_T], *, useLegacyLogic: bool,
                  randomSequence: str = "") -> None:
         """Construct an organism with the given corruptors."""
-        self.corruptors = sortedCorruptors(corruptors)
+        if useLegacyLogic:
+            self.corruptors = sorted(corruptors)
+        else:
+            self.corruptors = sortedCorruptors(corruptors)
         self._useLegacyLogic = useLegacyLogic
         for c in corruptors:
             if c[1] in "rř":
@@ -493,7 +496,7 @@ class Organism:
                                    str(self.corruptors)
             newCorBase = random.choice(allowedCorruptors)
             newCor = (newCorBase[0], random.choice(newCorBase[1]))
-            candidateCorruptors = joinCorruptorLists(keepCorruptors, newCor)
+            candidateCorruptors = joinCorruptorLists(keepCorruptors, [newCor])
             if validCorruptorList(candidateCorruptors):
                 found = checkCorruptors(candidateCorruptors)
         return Organism(candidateCorruptors, randomSequence=self._randomSequence,
@@ -550,7 +553,14 @@ class Organism:
                 corruptorPool.append(c)
 
         for _ in range(100):
-            chosens = sortedCorruptors(random.sample(corruptorPool, len(self.corruptors)))
+            candidateIndexes = random.sample(list(range(len(corruptorPool))),
+                                             len(self.corruptors))
+            newCandidates = [corruptorPool[x] for x in sorted(candidateIndexes)]
+            # newCandidates = random.sample(corruptorPool, len(self.corruptors))
+            if self._useLegacyLogic:
+                chosens = sorted(newCandidates)
+            else:
+                chosens = sortedCorruptors(newCandidates)
             # We know that the full set of corruptorPool forms a valid
             # corruption set, so no need to do any pruning here since any subset
             # of valid corruptors is itself valid.
@@ -701,7 +711,11 @@ class Population:
             # This means that if I'm to have a SNP and insertion at the same place,
             # it has to arise through the evolution, no organism starts that way.
             cors = [(x[0], random.choice(x[1])) for x in corLocations]
-
+            if self._useLegacyLogic:
+                # Sort the corruptors fully so old checkCorruptors
+                # get the sorted version they like.
+                # (the new Organism will also sort the corruptors.)
+                cors = sorted(cors)
             if self.checkCorruptors(sortedCorruptors(cors)):  # type: ignore
                 return Organism(cors, randomSequence=self._randomSequence,  # type: ignore
                                 useLegacyLogic=self._useLegacyLogic)
@@ -871,7 +885,7 @@ def getCandidateCorruptorList(sequence: str, regions: list[tuple[int, int]] | No
         for basePos in range(region[0], region[1]):
             candidateCorruptors.append((basePos, removedLetters[sequence[basePos]]))
     # Now I've assembled all the candidates. Check for uniqueness.
-    sortedCors = sortedCorruptors(candidateCorruptors)
+    sortedCors = sorted(candidateCorruptors)
     ret = [sortedCors[0]]
     for sc in sortedCors[1:]:
         if sc[0] > ret[-1][0]:
@@ -1025,7 +1039,7 @@ def joinCorruptorLists(corruptorList1: list[CORRUPTOR_T], corruptorList2:list[CO
         if x1 < x2:
             ret.append((x1, s1))
             readHead1 += 1
-        elif x2 > x1:
+        elif x2 < x1:
             ret.append((x2, s2))
             readHead2 += 1
             # They're at the same locus.
@@ -1082,11 +1096,11 @@ def validCorruptorList(corruptorList: list[CORRUPTOR_T]) -> bool:
 
     * If :math:`x_1 == x_2`:
 
-        * Neither :math:`x_1` nor :math:`x_2` are ``"d"``.
+        * Neither :math:`c_1` nor :math:`c_2` are ``"d"``.
 
             * (You can't delete a base and do anything else to it.)
 
-        * :math:`s_2 \in` ``"ǍČǦŤř"``.
+        * :math:`c_2 \in` ``"ǍČǦŤř"``.
 
             * (Only the first corruptor at a position can be a SNP,
                all remaining corruptors must be insertions.)
@@ -1149,11 +1163,11 @@ def plotTraces(posTraces: list[tuple[PRED_AR_T, str, COLOR_SPEC_T]],
         1. a pair of integers, giving the start and end points of that annotation,
         2. a string giving its label,
         3. a color-spec giving its color,
-        4. a float giving the bottom of its annotation box, and
-        5. a float giving the top of its annotation box. For example::
+        4. (Optional) a fraction giving the bottom of its annotation box, and
+        5. (Optional) a fraction giving the top of its annotation box. For example::
 
-            `[((431075,431089), "FKH2", "red", 0.5, 0,7),
-            ((431200, 431206), "PHO4", {"wong": 0}, 0.3, 0.6)]`
+            [((431075,431089), "FKH2", "red", 0.5, 0.7),
+            ((431200, 431206), "PHO4", {"wong": 0}, 0.3, 0.6)]
 
     corruptors has the same format as the corruptors in an organism, but be
     sure you shift the coordinates appropriately so that they line up with

@@ -203,7 +203,7 @@ class TestSummationToDelta(unittest.TestCase):
         self.assertGreater(np.max(np.abs(shap3 - shap5)), 0.01)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

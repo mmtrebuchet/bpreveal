@@ -119,7 +119,7 @@ class TestLoadPisa(unittest.TestCase):
         self.assertEqual(loaded5.dtype, IMPORTANCE_T)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

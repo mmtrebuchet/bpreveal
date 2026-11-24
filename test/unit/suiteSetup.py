@@ -1,20 +1,38 @@
 """Shared support for the BPReveal unit tests: demo-data paths and per-module subprocesses.
 
-Made with an AI tool (Claude Code), 2026-11-10.
+Made with an AI tool (Claude Code), 2026-11-10. Tags, :py:func:`readDeclaredTags` and
+:py:func:`keepFigureForReview` added 2026-11-24 (Claude Code, Opus 5.5) for
+``etc/runTests.py``.
 
 Every ``test_*.py`` module in ``test/unit`` does two things with this module:
 
 1. It finds its fixtures with :py:func:`demoDataPath`, which fails loudly (at import) when
    the demo data has not been extracted.
-2. It ends with the line::
+2. It ends with a line like::
 
-       load_tests = suiteSetup.subprocessLoadTests()
+       load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
-   which makes the module's tests run in a fresh Python subprocess.
+   which makes the module's tests run in a fresh Python subprocess, and declares the
+   module's tags (see below).
+
+Tags
+----
+``etc/runTests.py`` selects modules by these tags (``--fast``, ``--gpu``/``--no-gpu``,
+``--plots``, ``--schema``). Every module declares its tags, even if there are none
+(``tags=set()``). The tags must be a literal set, because the runner reads them from the
+source without importing the module. :py:data:`KNOWN_TAGS` says what each tag means. When you
+add a module, time it alone (``python -m unittest <module>`` from ``test/unit``) and watch
+``nvidia-smi``, or run ``etc/runTests.py --durations <module>``. The runner warns when a module
+not tagged ``slow`` takes much longer than :py:data:`FAST_LIMIT_SECONDS`.
 
 Running the tests
 -----------------
-From the repository root::
+Normally with the runner, from anywhere (``etc/runTests.py --help`` has the details)::
+
+    etc/runTests.py --fast --no-gpu      # the quick, GPU-free modules
+    etc/runTests.py --all -v             # everything, with failure locations
+
+With plain unittest, from the repository root::
 
     python -m unittest discover -s test/unit            # the whole suite
     python -m unittest discover -s test/unit -k Pisa    # filter by name, as usual
@@ -70,13 +88,15 @@ Gotchas
   that has no recorded result, plus one ERROR naming the exit code.
 - Outcomes of individual ``subTest`` blocks are folded into their test's single result.
 
-Extending (CPU vs. GPU)
------------------------
+CPU vs. GPU
+-----------
 Because each module's tests run in a fresh process, device selection belongs in the child's
-environment (e.g. ``CUDA_VISIBLE_DEVICES=""`` for a CPU-only run), which also reaches any
-grandchild batcher processes. ``subprocessLoadTests`` is a factory so that a ``devices=...``
-argument can be added later without changing the hook line in every module.
+environment, which also reaches any grandchild batcher processes. ``etc/runTests.py --no-gpu``
+skips the modules tagged ``gpu`` and sets ``CUDA_VISIBLE_DEVICES=""`` for the rest. Running
+the ``gpu`` modules on the CPU is not supported (slow, and their tolerances were measured on
+a GPU).
 """
+import ast
 import json
 import os
 import re
@@ -85,7 +105,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from typing import TextIO
 
 # Directory layout. SUITE_DIR is test/unit, the discovery top-level directory: test ids like
@@ -97,6 +117,25 @@ DEMO_DATA_DIR: str = os.path.join(REPO_DIR, "demoData")
 LoadTestsHook = Callable[[unittest.TestLoader, unittest.TestSuite, str | None],
                          unittest.TestSuite]
 """Signature of a module-level ``load_tests(loader, standardTests, pattern)`` hook."""
+
+FAST_LIMIT_SECONDS: float = 5.0
+"""A module is tagged ``slow`` if it takes longer than this, alone, on the reference machine
+(an RTX 3090 Ti workstation). The time is wall-clock for the whole module: importing it, its
+subprocess, and its setUpClass fixtures. ``etc/runTests.py`` warns when a module not tagged
+``slow`` takes more than twice this. Measured 2026-11-24 at 3be9c14: 29 modules were under
+4.3 s (37 s together) and the rest took 5.1 s or more."""
+
+KNOWN_TAGS: dict[str, str] = {
+    "gpu": "Something in the module's process tree uses the GPU: TensorFlow in its own "
+           "process, or bin/ tools, batchers or interpretation workers it starts. "
+           "etc/runTests.py --no-gpu skips these modules.",
+    "slow": "The module takes longer than FAST_LIMIT_SECONDS. Modules without this tag are "
+            "what etc/runTests.py --fast runs.",
+    "plots": "The module saves figures for human review with keepFigureForReview() when "
+             "BPREVEAL_TEST_FIGURE_DIR is set (etc/runTests.py --plots sets it).",
+    "schema": "Tests of the JSON schemas and of the tools that check configs against them.",
+}
+"""Every tag a module may declare, and what it means."""
 
 
 def demoDataPath(*parts: str) -> str:
@@ -122,6 +161,114 @@ def demoDataPath(*parts: str) -> str:
             "demoData tarball into the repository root (so that demoData/ sits next to src/) "
             "and run the tests again.")
     return path
+
+
+def _validateTags(tags: Iterable[str], where: str) -> frozenset[str]:
+    """Check tags against KNOWN_TAGS; ``where`` names the module for the error message."""
+    tagSet = frozenset(tags)
+    if isinstance(tags, str) or not all(isinstance(t, str) for t in tagSet):
+        raise ValueError(f"{where}: tags must be a set of strings, e.g. {{'gpu', 'slow'}}")
+    unknown = tagSet - KNOWN_TAGS.keys()
+    if unknown:
+        raise ValueError(f"{where}: unknown test tag(s) {sorted(unknown)}; known tags are "
+                         f"{sorted(KNOWN_TAGS)} (see suiteSetup.KNOWN_TAGS)")
+    return tagSet
+
+
+def readDeclaredTags(path: str) -> frozenset[str]:
+    """Read a test module's tags from its source, without importing it.
+
+    ``etc/runTests.py`` uses this to choose modules before importing any (importing can mean
+    importing TensorFlow). The module must contain, at top level, exactly::
+
+        load_tests = suiteSetup.subprocessLoadTests(tags=<literal>)
+
+    where ``<literal>`` is a set, list or tuple of strings, or ``set()``.
+
+    :param path: The module's file.
+    :return: Its tags, e.g. ``frozenset({"gpu", "slow"})``.
+    :raises ValueError: If the hook line is missing, has no ``tags=``, isn't a literal, or
+        names an unknown tag. The message starts with ``path`` (and the line number).
+
+    Example::
+
+        >>> readDeclaredTags("test/unit/tools/test_slurm.py")
+        frozenset()
+    """
+    with open(path, "r", encoding="utf-8") as fp:
+        tree = ast.parse(fp.read(), path)
+    for node in tree.body:
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "load_tests"
+                and isinstance(node.value, ast.Call)):
+            continue
+        func = node.value.func
+        funcName = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        if funcName != "subprocessLoadTests":
+            continue
+        where = f"{path}:{node.lineno}"
+        keywords = {kw.arg: kw.value for kw in node.value.keywords}
+        if "tags" not in keywords:
+            raise ValueError(f"{where}: the load_tests hook has no tags=...; declare them, "
+                             "even if empty: subprocessLoadTests(tags=set())")
+        value = keywords["tags"]
+        if (isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+                and value.func.id == "set" and not value.args and not value.keywords):
+            return frozenset()
+        try:
+            literal = ast.literal_eval(value)
+        except ValueError:
+            raise ValueError(f"{where}: tags must be written as a literal, e.g. "
+                             "tags={\"gpu\", \"slow\"}, so they can be read without "
+                             "importing the module") from None
+        if not isinstance(literal, (set, frozenset, list, tuple)):
+            raise ValueError(f"{where}: tags must be a set of strings, e.g. {{'gpu', 'slow'}}")
+        return _validateTags(literal, where)
+    raise ValueError(f"{path}: no 'load_tests = suiteSetup.subprocessLoadTests(tags=...)' "
+                     "line at top level")
+
+
+def keepFigureForReview(pngFname: str, label: str, source: str) -> str | None:
+    """If ``BPREVEAL_TEST_FIGURE_DIR`` is set, save a stamped copy of a png there for review.
+
+    The copy has a line of text under the image saying it was rendered by an AI-written test.
+    With the variable unset (the default), nothing happens. ``etc/runTests.py --plots`` sets
+    it to the run's ``figures/`` directory. Modules that call this should be tagged
+    ``plots``.
+
+    :param pngFname: The png the test made (and checked).
+    :param label: File name for the copy, without ``.png``; make it unique across the suite,
+        e.g. ``"makeLossPlots_solo_full"``.
+    :param source: The test module, for the stamp, e.g. ``"training/test_bias_workflow.py"``.
+    :return: The path of the copy, or None if nothing was saved.
+    """
+    outDir = os.environ.get("BPREVEAL_TEST_FIGURE_DIR")
+    if not outDir:
+        return None
+    # Intent: matplotlib's object API needs no pyplot and no display, so this works in any
+    # child process regardless of the backend the test chose.
+    import matplotlib.image  # noqa: PLC0415  (most modules never need matplotlib)
+    from matplotlib.figure import Figure  # noqa: PLC0415
+    import textwrap  # noqa: PLC0415
+    os.makedirs(outDir, exist_ok=True)
+    image = matplotlib.image.imread(pngFname)
+    height, width = image.shape[:2]
+    # The stamp is wrapped to the image width (about 7.5 px per character at 9 pt and
+    # 100 dpi), and the strip under the image grows by one line height per line.
+    stamp = textwrap.wrap(f"Rendered by {source}, a test written with an AI tool (Claude "
+                          "Code). For human review of BPReveal plotting.",
+                          max(20, int(width / 7.5)))
+    stampInches = 0.1 + 0.16 * len(stamp)
+    fig = Figure(figsize=(width / 100, height / 100 + stampInches), dpi=100)
+    stampFrac = stampInches / (height / 100 + stampInches)
+    ax = fig.add_axes((0, stampFrac, 1, 1 - stampFrac))
+    ax.imshow(image)
+    ax.set_axis_off()
+    fig.text(0.01, 0.05 * stampFrac, "\n".join(stamp), fontsize=9, color="darkred",
+             verticalalignment="bottom")
+    outPath = os.path.join(outDir, f"{label}.png")
+    fig.savefig(outPath)
+    return outPath
 
 
 class SubprocessTestFailure(AssertionError):
@@ -206,13 +353,37 @@ def _checkRunnerGpu(parentResult: unittest.TestResult, moduleName: str) -> None:
     if usedMiB is None:
         return
     holder = _SubprocessReport(f"test runner process {os.getpid()} [GPU check]")
-    parentResult.addError(holder, _textExcInfo(
+    _reportOutsideTest(parentResult, lambda: parentResult.addError(holder, _textExcInfo(
         f"The test-runner process holds {usedMiB} MiB of GPU memory before running "
         f"{moduleName}, its first subprocess module. Something imported during test "
         "discovery initialized TensorFlow's GPU device (importing bpreveal.losses does, via "
         "a module-level tf.constant). Later tests that start their own GPU workers may run "
         "out of memory or hang. Move that import inside the tests; see suiteSetup.py.",
-        failure=False))
+        failure=False)))
+
+
+def _reportOutsideTest(result: unittest.TestResult, report: Callable[[], None]) -> None:
+    """Run ``report`` (an addError/addSkip for a holder, not a test) with -b's capture in place.
+
+    With ``buffer`` on (``-b``, and always under ``etc/runTests.py``), TestResult.addError
+    formats the error by reading the output-capture buffer that startTest normally sets up,
+    and raises AttributeError if there is none. unittest's own setUpClass/tearDownClass
+    reporting (``unittest.suite``) wraps the call in the same private
+    ``_setupStdout``/``_restoreStdout`` pair, and this does likewise. Without it, a crashed
+    child or a tearDownClass error under ``-b`` crashed the whole run (found 2026-11-24).
+
+    :param result: The parent's result.
+    :param report: A no-argument callable that makes the addError/addSkip call.
+    """
+    setup = getattr(result, "_setupStdout", None)
+    restore = getattr(result, "_restoreStdout", None)
+    if setup is not None:
+        setup()
+    try:
+        report()
+    finally:
+        if restore is not None:
+            restore()
 
 
 class _ModuleRun:
@@ -417,16 +588,20 @@ class _ModuleEpilogue:
         run.ensureRun(result)
         for ev in run.unattributed:
             holder = _SubprocessReport(f"{ev['description']} [in subprocess]")
+            # Default arguments bind this iteration's holder and event to the lambda.
             if ev["outcome"] == "skipped":
-                result.addSkip(holder, ev["text"] or "")
+                _reportOutsideTest(result, lambda h=holder, e=ev: result.addSkip(
+                    h, e["text"] or ""))
             else:
-                result.addError(holder, _textExcInfo(ev["text"] or "", failure=False))
+                _reportOutsideTest(result, lambda h=holder, e=ev: result.addError(
+                    h, _textExcInfo(e["text"] or "", failure=False)))
         expectedCode = 0 if run.childSucceeded else 1
         if run.returnCode != expectedCode:
             holder = _SubprocessReport(f"{run.moduleName} [subprocess exit]")
-            result.addError(holder, _textExcInfo(
-                f"The {run.describeChild()}, but its recorded results imply exit code "
-                f"{expectedCode}. It probably crashed; see the output above.", failure=False))
+            message = (f"The {run.describeChild()}, but its recorded results imply exit code "
+                       f"{expectedCode}. It probably crashed; see the output above.")
+            _reportOutsideTest(result, lambda: result.addError(
+                holder, _textExcInfo(message, failure=False)))
 
 
 def _iterTests(suite: unittest.TestSuite) -> Iterator[unittest.TestCase]:
@@ -438,19 +613,26 @@ def _iterTests(suite: unittest.TestSuite) -> Iterator[unittest.TestCase]:
             yield item
 
 
-def subprocessLoadTests() -> LoadTestsHook:
+def subprocessLoadTests(*, tags: Iterable[str]) -> LoadTestsHook:
     """Make a ``load_tests`` hook that runs a module's tests in one fresh subprocess.
 
     Use it as the last line of every test module::
 
-        load_tests = suiteSetup.subprocessLoadTests()
+        load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
     unittest calls the hook whenever it loads the *whole module* (discovery, or naming the
     module on the command line). The hook receives the module's tests after ``-k`` filtering,
     and returns one stand-in per test plus an epilogue; see the module docstring.
 
+    :param tags: The module's tags, from :py:data:`KNOWN_TAGS`; ``set()`` for none. Write
+        them as a literal: ``etc/runTests.py`` reads them from the source
+        (:py:func:`readDeclaredTags`). Checked here too, so a misspelled tag fails at import
+        under plain unittest as well.
     :return: The hook function.
+    :raises ValueError: For an unknown tag.
     """
+    _validateTags(tags, "subprocessLoadTests")
+
     def load_tests(loader: unittest.TestLoader, standardTests: unittest.TestSuite,
                    pattern: str | None) -> unittest.TestSuite:
         del loader, pattern  # Filtering has already been applied to standardTests.

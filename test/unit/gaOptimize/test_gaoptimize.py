@@ -31,6 +31,12 @@ SNPs and deletions are placed identically by both; those cases run under both se
 ``_SharedGetSequenceCases``. ``TestGetSequenceAgainstReference`` checks both settings against an
 independent locus-by-locus implementation on random corruptor lists, including ``r``/``ř``.
 
+Edited 2026-11-23 with Claude Code (Opus 5.5): ``TestValidCorruptorList`` follows 3be9c14,
+where insertions at one locus keep their order instead of being sorted by code point
+(review item G20). ``test_same_locus_letters_must_be_in_ord_order`` was replaced by
+``test_insertions_at_one_locus_are_valid_in_any_order`` and
+``test_snp_must_come_before_insertions_at_one_locus``.
+
 Run with::
 
     python -m unittest -v gaOptimize.test_gaoptimize  # from test/unit
@@ -395,7 +401,11 @@ class TestUseLegacyLogicFlag(unittest.TestCase):
 
 
 class TestValidCorruptorList(unittest.TestCase):
-    """validCorruptorList enforces ordering + coexistence rules (sorted order ACGTdrČřŤǍǦ)."""
+    """validCorruptorList enforces ordering + coexistence rules.
+
+    Positions must ascend. At one locus, a SNP (or ``r``) may only come first, every later
+    corruptor there must be an insertion (``ǍČǦŤř``), and a deletion can't share a locus.
+    """
 
     def test_empty_and_single_are_valid(self):
         """The wild-type (empty) list and any single corruptor are valid."""
@@ -423,12 +433,20 @@ class TestValidCorruptorList(unittest.TestCase):
         """Two SNPs at the same locus are invalid (a SNP's only companion is an insertion)."""
         self.assertFalse(ga.validCorruptorList([(5, "A"), (5, "C")]))
 
-    def test_same_locus_letters_must_be_in_ord_order(self):
-        """At one locus the letters must be in the (Unicode ord) sorted order ACGTdrČřŤǍǦ."""
-        # Č (ord 268) before Ǎ (ord 462): valid order for two insertions.
+    def test_insertions_at_one_locus_are_valid_in_any_order(self):
+        """Several insertions at one locus are valid in either order.
+
+        The order is the order of the inserted bases, so both lists are meaningful. (Before
+        3be9c14 the letters at one locus had to be in Unicode ord order ACGTdrČřŤǍǦ, which made
+        ``[(5, "Ǎ"), (5, "Č")]`` invalid; review item G20.)
+        """
         self.assertTrue(ga.validCorruptorList([(5, "Č"), (5, "Ǎ")]))
-        # Reversed: out of order -> invalid.
-        self.assertFalse(ga.validCorruptorList([(5, "Ǎ"), (5, "Č")]))
+        self.assertTrue(ga.validCorruptorList([(5, "Ǎ"), (5, "Č")]))
+
+    def test_snp_must_come_before_insertions_at_one_locus(self):
+        """At one locus a SNP must be first; a SNP after an insertion is invalid."""
+        self.assertTrue(ga.validCorruptorList([(5, "A"), (5, "Ǎ"), (5, "Č")]))
+        self.assertFalse(ga.validCorruptorList([(5, "Ǎ"), (5, "A")]))
 
 
 class TestCorruptorSerialization(unittest.TestCase):
@@ -494,7 +512,7 @@ class TestGetCandidateCorruptorList(unittest.TestCase):
         self.assertEqual(len(positions), len(set(positions)))
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

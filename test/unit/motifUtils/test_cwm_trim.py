@@ -68,7 +68,7 @@ class TestCwmTrimPoints(unittest.TestCase):
         self.assertEqual(cwmTrimPoints(self.cwm, trimThreshold=0.9, padding=0), (7, 8))
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ the steps:
 6. Generate importance scores, either one-dimensionally, with
    :py:mod:`interpretFlat<bpreveal.interpretFlat>`, or by making two-dimensional PISA plots with
    :py:mod:`interpretPisa<bpreveal.interpretPisa>`
-7. Run MoDISco to extract motifs (using :py:mod:`shapToNumpy<bpreveal.shapToNumpy>` the
+7. Run MoDISco to extract motifs (using :py:mod:`shapToNumpy<bpreveal.shapToNumpy>` then the
    external ``tfmodisco-lite`` package)
 8. Use the motif mapping tools :py:mod:`motifSeqletCutoffs<bpreveal.motifSeqletCutoffs>`,
    :py:mod:`motifScan<bpreveal.motifScan>` and :py:mod:`motifAddQuantiles<bpreveal.motifAddQuantiles>` to map the
@@ -41,6 +41,8 @@ In that case, the workflow is the following:
     your regions of interest but use an experimental control for the data.
 3.  Train a bias (AKA solo) model with
     :py:mod:`trainSoloModel<bpreveal.trainSoloModel>`.
+4.  Prepare a data file for the experimental data with
+    :py:mod:`prepareTrainingData<bpreveal.prepareTrainingData>`.
 4.  Train a transformation model to match the bias model to the experimental
     data, using
     :py:mod:`trainTransformationModel<bpreveal.trainTransformationModel>`.

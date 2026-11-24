@@ -157,7 +157,7 @@ class TestFilterProcWorkflow(unittest.TestCase):
                 self.assertEqual(proc.stdout.splitlines(), expected)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

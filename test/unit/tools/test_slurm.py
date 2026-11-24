@@ -270,7 +270,7 @@ class TestDependencyScript(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.workDir, "slurm", "broken.zsh")))
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags=set())
 
 
 if __name__ == "__main__":

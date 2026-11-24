@@ -32,14 +32,18 @@ Not tested here, deliberately (see the regions agent's FINDINGS.md, 2026-11-12):
 
 * that kept regions never overlap after ``remove-overlaps``. They can (bug B-R1), so
   ``TestRemoveOverlaps`` only asserts properties that hold both now and after a fix.
-* ``output-train``/``-val``/``-test`` *without* ``output-all`` (crashes, bug B-R2), and the
-  ``start``/``none`` resize modes (bugs B-R3/B-R4).
+* ``output-train``/``-val``/``-test`` *without* ``output-all`` (crashes, bug B-R2). (The
+  ``start`` resize mode was removed in 3be9c14; ``none`` is now tested by
+  ``TestResizeModeNone``.)
 * where blacklisted regions end up: they are absent from the outputs (tested) and currently
   also absent from the reject file (not pinned).
 * the width of the regions in the reject file (it mixes original, overlap-max-distance and
   output-length widths), so rejects are matched to sites by their center.
 
-Runtime: about 10 s on CPU (eleven ``prepareBed`` runs of about 1 s each, plus counting).
+Runtime: about 10 s on CPU (thirteen ``prepareBed`` runs of about 1 s each, plus counting).
+
+Edited 2026-11-23 with Claude Code (Opus 5.5): added ``TestResizeModeNone`` (see its
+docstring) and updated the "Not tested here" list for it.
 
 Run with::
 
@@ -678,6 +682,121 @@ class TestBlacklist(_PrepareBedCase):
             self.assertIn(s.out, set(_windows(self.out("all"))))
 
 
+class TestResizeModeNone(_PrepareBedCase):
+    """``resize-mode: "none"``: the input regions are used exactly as given.
+
+    Added 2026-11-23 with Claude Code (Opus 5.5) at Charles's request, when 3be9c14 removed
+    the ``start`` mode (review item BUG-48) and pointed users who know what they're doing at
+    ``none``.
+
+    The docstring says that with ``none`` every region must already be
+    ``input-length + 2*max-jitter`` (here 700) bp wide. The input is, for each Abf1 site on
+    chrII-chrV (train), chrVII (val) and chrX (test), the 700-bp window centered SHIFT = 37 bp
+    downstream of the site's center, so the regions are deliberately *not* centered on the
+    sites: the expected outputs only come out if prepareBed uses the given regions as they
+    are. By the "Counts windowing" rules each region is the max-counts window, its central
+    200 bp the min-counts window, and its central 300 bp the output window. The one head is
+    Pho4 (pos + neg added), with max-counts/min-counts set to the observed 85th/15th
+    percentiles of those windows' counts, as in ``TestCountsFilteringChromSplit``.
+
+    One more train region, ``offEdge``, has the right width but hangs 100 bp off the end of
+    chrII. It must reach no split, and (as the "Output format" section says of every input
+    region that doesn't survive) it must be in the reject file, with its original coordinates
+    since it was never resized (3be9c14 started writing these to the reject file).
+
+    A second run, where one region is 1 bp short of 700, must fail.
+
+    For regions that already have the right width, ``none`` and ``center`` give the same
+    result, so ``test_wrong_width_region_is_an_error`` is the test that tells the two modes
+    apart.
+    """
+
+    SHIFT = 37
+    TRAIN = ["chrII", "chrIII", "chrIV", "chrV"]
+    VAL = ["chrVII"]
+    TEST = ["chrX"]
+
+    @classmethod
+    def region(cls, site: _Site, width: int) -> Window:
+        """The ``width``-bp window centered SHIFT bp downstream of the site's center."""
+        lo = site.center + cls.SHIFT - width // 2
+        return (site.chrom, lo, lo + width)
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        splitChroms = set(cls.TRAIN + cls.VAL + cls.TEST)
+        cls.used = [s for s in cls.sites if s.chrom in splitChroms]
+        # Counts over the windows the docstring derives from each given 700-bp region.
+        big = np.array([cls.counts.total(_PHO4, cls.region(s, _BIG_WIDTH)) for s in cls.used])
+        small = np.array([cls.counts.total(_PHO4, cls.region(s, _SMALL_WIDTH))
+                          for s in cls.used])
+        cls.maxCounts = float(np.sort(big)[int(0.85 * len(big))])
+        cls.minCounts = float(np.sort(small)[int(0.15 * len(small))])
+        cls.passing = [s for s, b, m in zip(cls.used, big, small)
+                       if b <= cls.maxCounts and m >= cls.minCounts]
+        cls.failing = [s for s in cls.used if s not in cls.passing]
+        # chrII length straight from the genome index.
+        with open(_GENOME + ".fai", "r") as fp:
+            chromLengths = {f[0]: int(f[1]) for f in (line.split("\t") for line in fp)}
+        chrIILength = chromLengths["chrII"]
+        cls.offEdge = ("chrII", chrIILength - _BIG_WIDTH + 100, chrIILength + 100)
+        lines = [f"{c}\t{lo}\t{hi}\t{s.name}\t{s.score}\t{s.strand}\n"
+                 for s in cls.used for c, lo, hi in [cls.region(s, _BIG_WIDTH)]]
+        lines.append(f"{cls.offEdge[0]}\t{cls.offEdge[1]}\t{cls.offEdge[2]}\toffEdge\t0\t+\n")
+        bed = _writeBed(os.path.join(cls.workDir, "exactWidth.bed"), lines)
+        heads = [{"bigwig-names": _PHO4, "max-counts": cls.maxCounts,
+                  "min-counts": cls.minCounts}]
+        splits = {"train-chroms": cls.TRAIN, "val-chroms": cls.VAL, "test-chroms": cls.TEST}
+        config = _baseConfig(cls.workDir, heads, splits | {"regions": [bed]})
+        config["resize-mode"] = "none"
+        _runPrepareBed(config, cls.workDir, "resizeNone")
+        # Second run: the first three regions, then one that is 1 bp too short.
+        badDir = os.path.join(cls.workDir, "wrongWidth")
+        os.mkdir(badDir)
+        c, lo, hi = cls.region(cls.used[3], _BIG_WIDTH)
+        cls.shortLine = f"{c}\t{lo}\t{hi - 1}\tshort\t0\t+\n"
+        badBed = _writeBed(os.path.join(badDir, "wrongWidth.bed"), lines[:3] + [cls.shortLine])
+        badConfig = _baseConfig(badDir, heads, splits | {"regions": [badBed]})
+        badConfig["resize-mode"] = "none"
+        cls.badProc = _runPrepareBed(badConfig, badDir, "wrongWidth", expectSuccess=False)
+
+    def test_fixture_is_meaningful(self) -> None:
+        """The counts cuts reject some sites but keep most, and the shift moves every window."""
+        self.assertGreater(len(self.passing), 0.5 * len(self.used))
+        self.assertGreater(len(self.failing), 0.1 * len(self.used))
+        self.assertTrue(all(self.region(s, _OUTPUT_LENGTH) != s.out for s in self.used))
+
+    def test_outputs_are_the_centers_of_the_given_regions(self) -> None:
+        """Each split holds the central 300 bp of exactly its passing regions."""
+        for suffix, chroms in (("train", self.TRAIN), ("val", self.VAL), ("test", self.TEST)):
+            with self.subTest(split=suffix):
+                expected = [self.region(s, _OUTPUT_LENGTH) for s in self.passing
+                            if s.chrom in chroms]
+                self.assertGreater(len(expected), 0)
+                self.assertEqual(sorted(_windows(self.out(suffix))), sorted(expected))
+
+    def test_off_edge_region_is_rejected_unchanged(self) -> None:
+        """The region that runs off chrII is in no split, and is in the reject file as given."""
+        self.assertNotIn("offEdge", [f[3] for f in _readBed(self.out("all"))])
+        rejectLines = [f for f in _readBed(self.out("reject")) if f[3] == "offEdge"]
+        self.assertEqual(len(rejectLines), 1)
+        self.assertEqual((rejectLines[0][0], int(rejectLines[0][1]), int(rejectLines[0][2])),
+                         self.offEdge)
+
+    def test_every_region_is_kept_or_rejected_once(self) -> None:
+        """Rejects = the counts failures (by their shifted center) plus offEdge."""
+        rejectKeys = _centerKeys(self.out("reject"))
+        expected = [(s.chrom, s.center + self.SHIFT) for s in self.failing]
+        expected.append((self.offEdge[0], (self.offEdge[1] + self.offEdge[2]) // 2))
+        self.assertEqual(sorted(rejectKeys), sorted(expected))
+
+    def test_wrong_width_region_is_an_error(self) -> None:
+        """A region that is not input-length + 2*max-jitter wide makes prepareBed fail."""
+        self.assertNotEqual(self.badProc.returncode, 0)
+        self.assertIn("not the expected width", self.badProc.stderr)
+
+
 class TestNegativeSet(_PrepareBedCase):
     """negative-set-quantile / negative-set-include-fraction keep a random share of weak sites.
 
@@ -808,7 +927,7 @@ class TestOldBigwigsFormat(_PrepareBedCase):
         self.assertIn("deprecated JSON format", self.proc.stderr)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"slow"})
 
 
 if __name__ == "__main__":

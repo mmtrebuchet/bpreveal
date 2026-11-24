@@ -483,7 +483,7 @@ class TestEasyFunctions(unittest.TestCase):
                                "the Abf1 motif is not clearly above background")
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

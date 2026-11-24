@@ -25,9 +25,11 @@ Checks:
   summed |PISA| (over output bases) of the motif's input bases is above the window's median
   input base (measured: see the test).
 
-Figures for review: set ``BPREVEAL_TEST_FIGURE_DIR`` to a directory, and a copy of each
-figure is saved there with a "made by an AI-written test" stamp in the image. With the variable
-unset (the default), nothing is kept.
+Figures for review: set ``BPREVEAL_TEST_FIGURE_DIR`` to a directory (``etc/runTests.py
+--plots`` does), and a copy of each figure is saved there with a "made by an AI-written test"
+stamp in the image. With the variable unset (the default), nothing is kept. (2026-11-24,
+Claude Code: the saving moved to ``suiteSetup.keepFigureForReview`` so other modules can share
+it.)
 
 Not tested, because it is a known bug reported to Charles: ``output-pdf`` is never written
 (``makePisaFigure`` saves ``output-png`` twice instead).
@@ -99,25 +101,6 @@ def _firstAbf1Centre() -> int:
     raise RuntimeError("no Abf1 site found")
 
 
-def _keepForReview(pngFname: str, label: str) -> None:
-    """If BPREVEAL_TEST_FIGURE_DIR is set, save a stamped copy of the png there."""
-    outDir = os.environ.get("BPREVEAL_TEST_FIGURE_DIR")
-    if not outDir:
-        return
-    os.makedirs(outDir, exist_ok=True)
-    image = matplotlib.image.imread(pngFname)
-    height, width = image.shape[:2]
-    fig = plt.figure(figsize=(width / 100, height / 100 + 0.4), dpi=100)
-    ax = fig.add_axes((0, 0.4 / (height / 100 + 0.4), 1, 1 - 0.4 / (height / 100 + 0.4)))
-    ax.imshow(image)
-    ax.set_axis_off()
-    fig.text(0.01, 0.01, "Rendered by test_make_pisa_figure.py, a test written with an AI "
-             "tool (Claude Code). For human review of BPReveal plotting.", fontsize=9,
-             color="darkred")
-    fig.savefig(os.path.join(outDir, f"{label}.png"))
-    plt.close(fig)
-
-
 class TestMakePisaFigure(unittest.TestCase):
     """interpretPisa + track bigwigs -> makePisaFigure, plus the same configs in-process."""
 
@@ -180,7 +163,8 @@ class TestMakePisaFigure(unittest.TestCase):
                                       "width": _WIDTH, "height": _HEIGHT, "dpi": _DPI,
                                       "output-png": cls.png, "verbosity": "WARNING"},
                    cls.tmpdir)
-        _keepForReview(cls.png, "makePisaFigure_abf1_plot_and_graph")
+        suiteSetup.keepFigureForReview(cls.png, "makePisaFigure_abf1_plot_and_graph",
+                                       "plotting/test_make_pisa_figure.py")
 
     @classmethod
     def tearDownClass(cls):
@@ -236,7 +220,7 @@ class TestMakePisaFigure(unittest.TestCase):
         self.assertGreater(ratio, 1.3, f"motif/median column influence {ratio:.2f}")
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "plots", "slow"})
 
 
 if __name__ == "__main__":

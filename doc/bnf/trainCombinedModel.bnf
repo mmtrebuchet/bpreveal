@@ -51,7 +51,7 @@
         "input-length" : <integer>,
         "output-length" : <integer>,
         "model-name" : <string>,
-        "model-args" : <string>,
+       «"model-args" : <string>,»
         "filters" : <integer>,
         "layers" : <integer>,
         "input-filter-width" : <integer>,

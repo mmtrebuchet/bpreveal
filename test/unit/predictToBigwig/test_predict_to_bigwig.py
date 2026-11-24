@@ -228,7 +228,7 @@ class TestVectorToListOfInserts(unittest.TestCase):
                          [([-1.5, 2.0, -0.25], 4), ([3.0], 10), ([1.0, 1.0, -1.0], 17)])
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

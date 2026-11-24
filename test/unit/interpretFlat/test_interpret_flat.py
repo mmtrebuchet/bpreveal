@@ -422,7 +422,7 @@ class TestInterpretFlatWorkflow(unittest.TestCase):
                 np.testing.assert_array_equal(scores, expectScores)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

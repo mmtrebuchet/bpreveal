@@ -328,7 +328,7 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
         This is the file that is saved when you generate the transformation model,
         and internally comprises both the solo model and a transformation.
 
-    :return: A list containing two kmodels and a list of output tensors from the solo.
+    :return: A tuple containing two kmodels and a list of output tensors from the transformation.
 
         * The first is the combined output, i.e., the COMBINED node in the
           graph above. Input to this model is a (batch x inputLength x NUM_BASES) tensor
@@ -341,7 +341,7 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
 
         * The second is the bias-free model, RESIDUAL MODEL in the graph above.
           It has the same input and output shapes as the COMBINED model.
-        * The final model is the outputs of the solo model. It's a list of
+        * The final model is the outputs of the transformation model. It's a list of
           outputs (profiles then logcounts, like normal), not a proper Keras Model.
 
     It is an error to call this function with an inconsistent network structure,

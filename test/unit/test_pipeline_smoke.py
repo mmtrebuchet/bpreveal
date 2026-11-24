@@ -28,6 +28,10 @@ per-row ``descriptions`` dataset and ``utils.loadPisa(description=...)``. These 
 rewritten 2026-11-03 for 1353dc2, which dropped the unreleased ``description_index`` layout;
 one name is now non-ASCII to pin a 2620d97 truncation bug.
 
+Edited 2026-11-23 with Claude Code (Opus 5.5): the two prepareTrainingData configs no longer
+give ``revcomp-task-order``. With ``reverse-complement`` false the key was always ignored, and
+since 3be9c14 the schema rejects it (review item T10).
+
 Run with::
 
     python -m unittest -v test_pipeline_smoke  # from test/unit
@@ -186,7 +190,7 @@ class TestMicroPipeline(unittest.TestCase):
             "genome": _GENOME, "input-length": cls.inputLength,
             "output-length": _OUTPUT_LENGTH, "max-jitter": _MAX_JITTER,
             "reverse-complement": False, "verbosity": "WARNING",
-            "heads": [{"bigwig-files": [_BIGWIG], "revcomp-task-order": "auto"}]}
+            "heads": [{"bigwig-files": [_BIGWIG]}]}
         cls.trainH5 = os.path.join(cls.tmpdir, "train.h5")
         cls.valH5 = os.path.join(cls.tmpdir, "val.h5")
         _runTool("prepareTrainingData",
@@ -633,7 +637,7 @@ class TestSmallDatasetChunking(unittest.TestCase):
             "output-length": _OUTPUT_LENGTH, "max-jitter": _MAX_JITTER,
             "reverse-complement": False, "verbosity": "ERROR", "regions": bed,
             "output-h5": os.path.join(self.tmpdir, f"small_{numRegions}.h5"),
-            "heads": [{"bigwig-files": [_BIGWIG], "revcomp-task-order": "auto"}]},
+            "heads": [{"bigwig-files": [_BIGWIG]}]},
             self.tmpdir, f"small_{numRegions}")
 
     def test_exactly_the_chunk_size_works(self):
@@ -650,7 +654,7 @@ class TestSmallDatasetChunking(unittest.TestCase):
             self.assertEqual(fp["sequence"].shape[0], 128)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"gpu", "slow"})
 
 
 if __name__ == "__main__":

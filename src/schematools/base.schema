@@ -159,6 +159,7 @@
                 "Č": {"$ref": "#/definitions/color-spec"},
                 "Ǧ": {"$ref": "#/definitions/color-spec"},
                 "Ť": {"$ref": "#/definitions/color-spec"},
+                "N": {"$ref": "#/definitions/color-spec"},
                 "d": {"$ref": "#/definitions/color-spec"}
 
             },

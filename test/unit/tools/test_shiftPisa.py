@@ -346,7 +346,7 @@ class TestShiftPisa(unittest.TestCase):
         self.assertLess(before, 0.3)
 
 
-load_tests = suiteSetup.subprocessLoadTests()
+load_tests = suiteSetup.subprocessLoadTests(tags={"slow"})
 
 
 if __name__ == "__main__":

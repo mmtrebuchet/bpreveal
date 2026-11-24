@@ -5,7 +5,7 @@
         "importance": <profile-section>,
         "predictions": <profile-section>,
         "annotations": <annotation-section>,
-        "figure": {<figure-base>, «, "line-width": <number>»},
+        "figure": {<figure-base>«, "line-width": <number>»},
        «"use-annotation-colors": <boolean>,»
         "min-value": <number>
     }

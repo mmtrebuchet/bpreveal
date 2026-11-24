@@ -25,7 +25,7 @@
   | "patterns" : [<list-of-pattern-specs>]
 
 <list-of-pattern-specs> ::=
-  | <pattern-spec>«, <list-of-pattern-specs>»
+    <pattern-spec>«, <list-of-pattern-specs>»
 
 <pattern-spec> ::=
     {
@@ -42,7 +42,7 @@
 
 <vector-or-genome> ::=
     "danRer11" | "hg38" | "dm6" | "mm10" | "sacCer3"
-  | [<number>, <number>, <number>, <number>],
+  | [<number>, <number>, <number>, <number>]
 
 
 <seqlet-contrib-section> ::=
