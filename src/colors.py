@@ -103,6 +103,27 @@ tolLight: tuple[RGB_T, ...] = _toFractions(tolLightRgb)
 :meta hide-value:
 """
 
+
+stowersRgb = {
+    "Stowers Indigo": (10, 3, 44),
+    "Stowers Green (light backgrounds)": (1, 167, 95),
+    "Dark Purple": (65, 49, 113),
+    "Bright Purple": (146, 107, 255),
+    "Bright Teal": (25, 223, 212),
+    "Bright Pink": (255, 45, 171),
+    "Bright Lime": (201, 234, 5),
+    "Bright Orange": (255, 184, 33),
+    "Light Gray": (245, 245, 245),
+    "Light Teal": (237, 245, 242),
+    "Gray 1": (194, 191, 191),
+    "Gray 2": (156, 155, 161),
+    "Gray 3": (105, 103, 109),
+    "Gray 4": (66, 65, 68),
+    "Black": (0, 0, 0),
+}.values()
+
+stowers: tuple[RGB_T, ...] = _toFractions(tuple(stowersRgb))
+
 defaultProfile: COLOR_SPEC_T = {"tol": 0}
 """The default color for profile plots. It's tol[0].
 

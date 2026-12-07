@@ -16,6 +16,9 @@ BPReveal 5.3.0, 2026-10-29
 DEPRECATIONS:
     * lossWeights was from a time before adaptive loss weighting. It is invalid
       on .keras-style models and will be removed in 6.0.
+    * :py:mod:`CrashQueue<bpreveal.internal.CrashQueue>` was an old hack for
+      deadlocks in multiprocessing. With the top-level fixes it is now unnecessary
+      and has been deprecated, slated for removal in 7.0.0.
 
 BREAKING CHANGES:
     * The format of the ``descriptions`` dataset in the h5 files from interpretFlat
@@ -60,6 +63,9 @@ ENHANCEMENTS:
       the same coordinates.
     * Claude wrote like a billion tests, they are now committed to the repo in the test/ directory.
       To run them, there's a script at ``etc/runTest.py`` for you.
+    * I've redone some of the parallel messiness so that programs don't hang when their
+      children die. The parent program also won't exit successfully if an error occurs
+      in a child process, so slurm can consistently tell if a job failed.
 
 BUG FIXES:
     * Fixed documentation to reflect the actual behavior of insertions at the same site as a SNP.

@@ -503,7 +503,8 @@ class Organism:
                         useLegacyLogic=self._useLegacyLogic)
 
     def mixed(self, other: "Organism",
-              checkCorruptors: Callable[[list[CORRUPTOR_T]], bool]) -> "Organism":
+              checkCorruptors: Callable[[list[CORRUPTOR_T]], bool]) \
+              -> "Organism" | Literal[False]:
         """Make a new organism by combining this one with another.
 
         :param other: Another organism that this should be mixed with.
@@ -511,7 +512,8 @@ class Organism:
             list is valid, and False otherwise.
         :type checkCorruptors: Callable[[list[:py:data:`~CORRUPTOR_T`]], bool]
         :raise ValueError: if a new organism can't be formed after 100 tries.
-        :return: A newly-allocated Organism that is a blend of both parents.
+        :return: A newly-allocated Organism that is a blend of both parents,
+            or ``False`` if a new child couldn't be constructed.
 
         This is also something you may wish to override in a subclass.
         Currently, it pools the corruptors from self and other, and then
@@ -551,7 +553,12 @@ class Organism:
                     corruptorPool.append(c)
             else:
                 corruptorPool.append(c)
-
+        if len(corruptorPool) < len(self.corruptors):
+            # We don't have enough corruptors to construct a child.
+            # This can happen if one parent has a deletion where another
+            # has a lot of insertions. All of those insertions are invalidated
+            # if the deletion is chosen.
+            return False
         for _ in range(100):
             candidateIndexes = random.sample(list(range(len(corruptorPool))),
                                              len(self.corruptors))

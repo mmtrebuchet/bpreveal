@@ -1471,9 +1471,19 @@ coverage review (23 new modules, 195 tests; not yet committed at the time of wri
 ## Running
 
 ```
+etc/runTests.py --fast --no-gpu      # the runner (2026-11-24); --help for flags
 python -m unittest discover -s test/unit        # from the repo root; whole suite
 python -m unittest -v models.test_model_predictions   # from test/unit; one module
 ```
+
+**`etc/runTests.py`** (added 2026-11-24, Claude Code) selects modules by the tags each one
+declares on its hook line (`subprocessLoadTests(tags={...})`; `gpu`, `slow`, `plots`,
+`schema`; see `suiteSetup.KNOWN_TAGS`). Selection flags add modules and `--no-gpu` removes
+them. It prints one line per module plus the failures (`-v` adds file:line), and writes
+everything else to `test/output/<date>_<commit>/log.txt` (gitignored), along with
+`failed.txt` for `--failed`. "Slow" means over `suiteSetup.FAST_LIMIT_SECONDS` (5 s) for the
+whole module. On 2026-11-24, `--fast --no-gpu` was 28 modules in ~30 s. A new module must
+declare tags; `test_suite_wiring` checks.
 
 As of 2026-11-12 the full suite has **431 tests**. Under coverage.py it took 613 s on an RTX
 3090 Ti; the plain run time was not measured then (the 236-test suite took about 140 s). The
@@ -1527,9 +1537,11 @@ Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% aft
     `plotting.test_make_pisa_figure`.
   - **CPU-only:** `prepareBed`, `metrics`, `interpreter`, `bedUtils.test_bedutils_extra`,
     `tools/*`, `lengthCalc`, `checkJson`, `ushuffle`.
-- **Figures for review:** `plotting/test_make_pisa_figure.py` saves stamped copies of its
-  figures to `$BPREVEAL_TEST_FIGURE_DIR` when that is set (default: nothing kept). Add this hook
-  to any future figure-producing test.
+- **Figures for review:** `suiteSetup.keepFigureForReview()` saves a stamped copy of a png to
+  `$BPREVEAL_TEST_FIGURE_DIR` when that is set (default: nothing kept; `etc/runTests.py
+  --plots` sets it). `plotting/test_make_pisa_figure.py` and `training/test_bias_workflow.py`
+  (the makeLossPlots pngs) use it. Use it in any future figure-producing test, and tag the
+  module `plots`.
 - **Tests and known bugs:** tests in `test/unit` must pass. A test that has to steer around a
   known bug says so in its docstring (gotchas 20-25 and the list after them). Don't add
   `expectedFailure` tests for them (Charles, 2026-11-12).
@@ -1578,8 +1590,9 @@ Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% aft
 - Killing only the runner PID orphans module subprocesses. Ctrl-C is fine.
 - `utils/test_easy_functions.py`'s timeout kills only its worker, not that worker's batchers.
 - `predictUtils.addGenomeInfo`'s uint64 path is not covered.
-- A CPU-vs-GPU mode (run the child with `CUDA_VISIBLE_DEVICES=""`) was designed into
-  `suiteSetup` but not built.
+- `etc/runTests.py --no-gpu` skips the `gpu` modules and runs the rest with
+  `CUDA_VISIBLE_DEVICES=""`. Running the `gpu` modules on the CPU is not supported (their
+  tolerances were measured on a GPU).
 - `demoData/generatorTest/generatorTest.json`'s `output-prefix`/`train-data`/`val-data` are
   placeholders (`unused-by-test_generators/...`). The test reads only `settings`/`heads`, and
   there is no `nonpeak_val.h5`, so the config is not runnable as a training config.

@@ -53,6 +53,7 @@ def main(config: dict):
     :param config: The configuration json.
     """
     logUtils.setVerbosity(config["verbosity"])
+    logUtils.error("addNoise is deprecated and will be removed in 6.0.0.")
     inH5 = h5py.File(config["input-h5"], "r")
     numHeads = 0
     tasksPerHead = []

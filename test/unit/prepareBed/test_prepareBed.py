@@ -32,18 +32,27 @@ Not tested here, deliberately (see the regions agent's FINDINGS.md, 2026-11-12):
 
 * that kept regions never overlap after ``remove-overlaps``. They can (bug B-R1), so
   ``TestRemoveOverlaps`` only asserts properties that hold both now and after a fix.
-* ``output-train``/``-val``/``-test`` *without* ``output-all`` (crashes, bug B-R2). (The
-  ``start`` resize mode was removed in 3be9c14; ``none`` is now tested by
-  ``TestResizeModeNone``.)
-* where blacklisted regions end up: they are absent from the outputs (tested) and currently
-  also absent from the reject file (not pinned).
-* the width of the regions in the reject file (it mixes original, overlap-max-distance and
-  output-length widths), so rejects are matched to sites by their center.
+* the width of the regions in the reject file (it mixes original, max-counts-window,
+  overlap-max-distance and output-length widths), so rejects are matched to sites by their
+  center.
 
-Runtime: about 10 s on CPU (thirteen ``prepareBed`` runs of about 1 s each, plus counting).
+(The ``start`` resize mode was removed in 3be9c14; ``none`` is tested by
+``TestResizeModeNone``.)
+
+Runtime: about 10 s on CPU (fourteen ``prepareBed`` runs of about 1 s each, plus counting).
 
 Edited 2026-11-23 with Claude Code (Opus 5.5): added ``TestResizeModeNone`` (see its
 docstring) and updated the "Not tested here" list for it.
+
+Edited 2026-11-24 with Claude Code (Opus 5.5), review item B-R-test1:
+
+* ``TestBedFileSplitsExplicitNames`` gained a third run with only ``output-train``/``-val``/
+  ``-test`` (no ``output-all``, no ``output-reject``), which used to crash (bug B-R2, fixed
+  before 3be9c14); its docstring no longer says ``output-all`` is needed.
+* ``TestBlacklist`` now checks the reject file. Since 3be9c14 blacklisted regions are
+  written there, and since 5448723 once each even when they overlap several blacklist
+  intervals (review item NEW-PB2), so one site now gets two intervals.
+* The "Not tested here" list dropped those two entries.
 
 Run with::
 
@@ -469,9 +478,10 @@ class TestBedFileSplitsExplicitNames(_PrepareBedCase):
     sites, test from the chrV sites. The Pho4 head has only a min-counts cut (the min-window
     count at the 25th percentile, observed); its max-counts is far above any region.
 
-    ``output-all`` is given although neither the BNF nor the schema mention it: prepareBed
-    currently needs it whenever ``output-prefix`` is absent (bug B-R2), and this test is about
-    the rest of the explicit-name handling. ``output-reject`` is optional (also undocumented).
+    There are three runs with the same inputs and filters, differing only in which optional
+    outputs they name: ``withReject`` (``output-all`` and ``output-reject``), ``noReject``
+    (``output-all`` only) and ``splitsOnly`` (neither). Each must write exactly the files it
+    names and nothing else. ``splitsOnly`` used to crash (bug B-R2).
     """
 
     FILES = {"train": [["chrII"], ["chrIII"]], "val": [["chrIV"]], "test": [["chrV"]]}
@@ -491,12 +501,14 @@ class TestBedFileSplitsExplicitNames(_PrepareBedCase):
         cls.smallBySite = {s.index: m for s, m in zip(cls.used, small)}
         heads = [{"bigwig-names": _PHO4, "max-counts": 1e9, "min-counts": cls.minCounts}]
         cls.configs = {}
-        for run, withReject in (("withReject", True), ("noReject", False)):
+        # run name -> the optional outputs it names, besides train/val/test.
+        runs = {"withReject": ["all", "reject"], "noReject": ["all"], "splitsOnly": []}
+        for run, optionalOutputs in runs.items():
             runDir = os.path.join(cls.workDir, run)
             os.mkdir(runDir)
             config = _baseConfig(runDir, heads, splits)
             del config["output-prefix"]
-            names = ["train", "val", "test", "all"] + (["reject"] if withReject else [])
+            names = ["train", "val", "test"] + optionalOutputs
             for n in names:
                 config[f"output-{n}"] = os.path.join(runDir, f"my_{n}_regions.bed")
             _runPrepareBed(config, runDir, "explicit")
@@ -625,9 +637,16 @@ class TestBlacklist(_PrepareBedCase):
     Six isolated train/val sites (no other site within 3 kb) are used. Four get a 10-bp
     blacklist interval inside their 700-bp max-counts window but outside their 300-bp output
     window (two near the left end, two near the right), so this also shows the blacklist is
-    checked against the jittered input window, not just the output window. Two controls get
-    an interval that only *abuts* their max-counts window (half-open, so no overlap) and must
-    be kept. The blacklist also has a line on a chromosome that is not in the genome.
+    checked against the jittered input window, not just the output window. The first of the
+    four gets a second interval (also inside its max-counts window, outside its output window),
+    so it overlaps two blacklist entries. Two controls get an interval that only *abuts* their
+    max-counts window (half-open, so no overlap) and must be kept. The blacklist also has a
+    line on a chromosome that is not in the genome.
+
+    Blacklisted regions go to the reject file (since 3be9c14), once each even if they overlap
+    several blacklist entries (since 5448723, review item NEW-PB2). With no counts filter and
+    no test split, the reject file holds exactly the four blacklisted sites plus every site on
+    a chromosome outside the splits.
     """
 
     @classmethod
@@ -647,6 +666,13 @@ class TestBlacklist(_PrepareBedCase):
             start = lo + 5 if i % 2 == 0 else hi - 15
             cls.hits.append((s, start, start + 10))
             lines.append(f"{s.chrom}\t{start}\t{start + 10}\n")
+        # A second blacklist entry for the first site (left side, 20 bp further in), so that
+        # one region overlaps two entries.
+        s0 = cls.blacklisted[0]
+        _, lo0, _ = s0.window(_BIG_WIDTH)
+        cls.hits.append((s0, lo0 + 25, lo0 + 35))
+        lines.append(f"{s0.chrom}\t{lo0 + 25}\t{lo0 + 35}\n")
+        cls.trainValChroms = trainChroms + valChroms
         for s in cls.controls:
             _, lo, hi = s.window(_BIG_WIDTH)
             lines += [f"{s.chrom}\t{lo - 10}\t{lo}\n", f"{s.chrom}\t{hi}\t{hi + 10}\n"]
@@ -663,6 +689,7 @@ class TestBlacklist(_PrepareBedCase):
         output window (and outside every other site's max-counts window)."""
         self.assertEqual(len(self.blacklisted), 4)
         self.assertEqual(len(self.controls), 2)
+        self.assertEqual(len(self.hits), 5)
         for s, lo, hi in self.hits:
             _, bigLo, bigHi = s.window(_BIG_WIDTH)
             _, outLo, outHi = s.out
@@ -680,6 +707,19 @@ class TestBlacklist(_PrepareBedCase):
         self.assertSameWindows(self.out("all"), expected)
         for s in self.controls:
             self.assertIn(s.out, set(_windows(self.out("all"))))
+
+    def test_blacklisted_sites_are_in_the_reject_file_once(self) -> None:
+        """The reject file holds each blacklisted site exactly once, and nothing else besides
+        the sites on chromosomes outside the splits.
+
+        The first blacklisted site overlaps two blacklist entries; with
+        ``intersect(wa=True)`` (before 5448723) it was written twice.
+        """
+        rejectKeys = _centerKeys(self.out("reject"))
+        expected = [s.key for s in self.blacklisted]
+        expected += [s.key for s in self.sites if s.chrom not in self.trainValChroms]
+        self.assertEqual(sorted(rejectKeys), sorted(expected))
+        self.assertEqual(rejectKeys.count(self.blacklisted[0].key), 1)
 
 
 class TestResizeModeNone(_PrepareBedCase):

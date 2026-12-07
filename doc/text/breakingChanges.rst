@@ -12,11 +12,13 @@ BPReveal 7.0.0
 
 When BPReveal 7.0.0 is released, the following breaking changes will occur:
 
+1. :py:mod:`CrashQueue<bpreveal.internal.CrashQueue>` will be removed.
 2. Using an importance hdf5 from before version 4.0.0 will now result in an
    error instead of a deprecation warning.
 3. The value of ``useLegacyLogic`` in the :py:class:`Organism<bpreveal.gaOptimize.Organism>`
    and :py:class:`Population<bpreveal.gaOptimize.Population>`
    class will become optional and default to ``False``.
+
 
 BPReveal 6.x
 ------------
@@ -92,6 +94,9 @@ When BPReveal 5.3.0 was released, the following breaking changes occurred:
 10. Several of the schemas became stricter. For example, you now can't have
     ``revcomp-task-order`` with ``reverse-complement: false``. If this affects you,
     your schemas were wrong to begin with.
+11. It's possible when mixing two organisms that have deletions and insertions
+    that the pool of corruptors isn't big enough to generate a child.
+    This used to be an uncaught error, but now the ``mixed`` method returns ``False``.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^

@@ -37,6 +37,10 @@ where insertions at one locus keep their order instead of being sorted by code p
 ``test_insertions_at_one_locus_are_valid_in_any_order`` and
 ``test_snp_must_come_before_insertions_at_one_locus``.
 
+Edited 2026-11-24 with Claude Code (Opus 5.5): added ``TestCorruptorOrderingAndMerging``
+(``sortedCorruptors``, the stored order under each logic setting, ``joinCorruptorLists`` with
+interleaved positions, and ``Organism.mixed``), for review items NEW-GA3 and NEW-GA4.
+
 Run with::
 
     python -m unittest -v gaOptimize.test_gaoptimize  # from test/unit
@@ -447,6 +451,123 @@ class TestValidCorruptorList(unittest.TestCase):
         """At one locus a SNP must be first; a SNP after an insertion is invalid."""
         self.assertTrue(ga.validCorruptorList([(5, "A"), (5, "Ǎ"), (5, "Č")]))
         self.assertFalse(ga.validCorruptorList([(5, "Ǎ"), (5, "A")]))
+
+
+class TestCorruptorOrderingAndMerging(unittest.TestCase):
+    """sortedCorruptors, the Organism's stored order, joinCorruptorLists and Organism.mixed.
+
+    Added 2026-11-24 with Claude Code (Opus 5.5). Since 3be9c14, insertions at one locus keep
+    their given order with ``useLegacyLogic=False`` (review item G20); since 5448723 legacy
+    organisms sort their corruptors by code point again, as before 5.3.0, so old lists
+    reproduce. ``joinCorruptorLists`` had a dead branch (``elif x2 > x1``) that returned
+    unsorted lists whenever the second list held the earlier position, which made
+    ``Organism.mixed`` fail its validity assert on ordinary parents (review item NEW-GA3,
+    fixed in 5448723). The join and mixing tests below are the ones Charles asked for.
+
+    ``joinCorruptorLists`` and ``mixed`` are random, so those tests seed ``random`` and check
+    properties that hold for every draw, plus that the draws actually vary.
+    """
+
+    def setUp(self):
+        random.seed(20261124)
+
+    def test_sorted_corruptors_keeps_insertion_order(self):
+        """Position first; SNPs and deletions before insertions; insertions in input order."""
+        cors = [(3, "Ť"), (3, "G"), (3, "Ǎ"), (1, "d")]
+        self.assertEqual(ga.sortedCorruptors(cors),
+                         [(1, "d"), (3, "G"), (3, "Ť"), (3, "Ǎ")])
+
+    def test_organism_stores_insertions_by_logic_setting(self):
+        """New logic keeps a hand-built insertion order; legacy logic sorts by code point.
+
+        Č is U+010C and Ǎ is U+01CD, so the code-point order is Č, Ǎ.
+        """
+        cors = [(3, "Ǎ"), (3, "Č")]
+        self.assertEqual(ga.Organism(cors, useLegacyLogic=False).corruptors,
+                         [(3, "Ǎ"), (3, "Č")])
+        self.assertEqual(ga.Organism(cors, useLegacyLogic=True).corruptors,
+                         [(3, "Č"), (3, "Ǎ")])
+
+    def test_join_interleaved_positions(self):
+        """Positions alternating between the two lists come out sorted, in either argument
+        order (NEW-GA3: with list 2 holding the earlier position the result was unsorted)."""
+        c1 = [(1, "A"), (5, "C"), (9, "G")]
+        c2 = [(3, "T"), (7, "d")]
+        expected = [(1, "A"), (3, "T"), (5, "C"), (7, "d"), (9, "G")]
+        self.assertEqual(ga.joinCorruptorLists(c1, c2), expected)
+        self.assertEqual(ga.joinCorruptorLists(c2, c1), expected)
+        self.assertEqual(ga.joinCorruptorLists([(5, "A")], [(1, "C")]), [(1, "C"), (5, "A")])
+
+    def test_join_with_an_empty_list(self):
+        """Joining with an empty list returns the other list."""
+        self.assertEqual(ga.joinCorruptorLists([], [(2, "A"), (4, "Ǧ")]), [(2, "A"), (4, "Ǧ")])
+        self.assertEqual(ga.joinCorruptorLists([(2, "A"), (4, "Ǧ")], []), [(2, "A"), (4, "Ǧ")])
+
+    def test_join_puts_the_snp_before_insertions_at_one_locus(self):
+        """At a shared locus the SNP comes first, whichever list it is in."""
+        self.assertEqual(ga.joinCorruptorLists([(5, "Ǎ")], [(5, "C")]), [(5, "C"), (5, "Ǎ")])
+        self.assertEqual(ga.joinCorruptorLists([(5, "C")], [(5, "Ǎ")]), [(5, "C"), (5, "Ǎ")])
+
+    def test_join_merges_insertions_keeping_each_lists_order(self):
+        """Insertions at a shared locus are a random merge that keeps each list's order.
+
+        c1 inserts Ǎ then Ť, c2 inserts Ǧ then Č. Every result must hold all four, with Ǎ
+        before Ť and Ǧ before Č (so it is one of the six interleavings), and over 200 draws
+        more than one interleaving must appear.
+        """
+        c1 = [(3, "Ǎ"), (3, "Ť")]
+        c2 = [(3, "Ǧ"), (3, "Č")]
+        seen = set()
+        for _ in range(200):
+            joined = ga.joinCorruptorLists(c1, c2)
+            self.assertTrue(all(pos == 3 for pos, _ in joined))
+            letters = "".join(letter for _, letter in joined)
+            self.assertEqual(sorted(letters), sorted("ǍŤǦČ"))
+            self.assertLess(letters.index("Ǎ"), letters.index("Ť"))
+            self.assertLess(letters.index("Ǧ"), letters.index("Č"))
+            seen.add(letters)
+        self.assertGreater(len(seen), 1)
+
+    def test_mixing_interleaved_parents_gives_valid_children(self):
+        """Children of parents with interleaved positions are valid, under both settings.
+
+        At 3be9c14 this raised ``AssertionError: Mixing gave invalid organism.`` (NEW-GA3).
+        Each child has as many corruptors as its first parent, all taken from the parents.
+        """
+        momCors = [(1, "A"), (5, "C"), (9, "Ǎ")]
+        dadCors = [(3, "G"), (7, "d"), (9, "Ť")]
+        for legacy in (False, True):
+            with self.subTest(useLegacyLogic=legacy):
+                mom = ga.Organism(momCors, useLegacyLogic=legacy)
+                dad = ga.Organism(dadCors, useLegacyLogic=legacy)
+                for _ in range(100):
+                    child = mom.mixed(dad, lambda c: True)
+                    self.assertTrue(ga.validCorruptorList(child.corruptors))
+                    self.assertEqual(len(child.corruptors), len(momCors))
+                    self.assertLessEqual(set(child.corruptors), set(momCors + dadCors))
+
+    def test_mixing_keeps_a_parents_insertion_order(self):
+        """A child that inherits both of one parent's insertions at a locus keeps their order.
+
+        Review item NEW-GA4, fixed in 5448723 by sampling pool *indices* in order. The mother
+        inserts Ǎ then Ť at locus 3. With the new logic the child must have them in that
+        order; with legacy logic both the mother and the child store them in code-point
+        order (Ť, Ǎ). The child takes 3 of the 4 pooled corruptors, so it gets both
+        insertions half the time; 300 mixes must include that case.
+        """
+        for legacy in (False, True):
+            with self.subTest(useLegacyLogic=legacy):
+                mom = ga.Organism([(3, "Ǎ"), (3, "Ť"), (6, "C")], useLegacyLogic=legacy)
+                dad = ga.Organism([(8, "G")], useLegacyLogic=legacy)
+                momOrder = [c for c in mom.corruptors if c[0] == 3]
+                both = 0
+                for _ in range(300):
+                    child = mom.mixed(dad, lambda c: True)
+                    atThree = [c for c in child.corruptors if c[0] == 3]
+                    if len(atThree) == 2:
+                        both += 1
+                        self.assertEqual(atThree, momOrder)
+                self.assertGreater(both, 0)
 
 
 class TestCorruptorSerialization(unittest.TestCase):
