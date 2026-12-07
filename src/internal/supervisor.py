@@ -18,8 +18,10 @@ You do have to make a few changes to take advantage of this behavior:
   Supervisor's :py:meth:`Supervisor.get` and :py:meth:`Supervisor.put` methods.
   (Child processes use the queues directly, like normal.)
 * Don't use ``maxsize`` on a queue that the parent process reads. For irritating reasons,
-  the parent immediately reads from any queue it owns. Queues that the parent `writes` to
-  or queues between child processes can use ``maxsize`` like normal.
+  the parent spawns a thread that reads from any queue it owns. (The thread
+  starts once you call ``get()`` or ``empty()``, not immediately.) Queues that
+  the parent `writes` to or queues between child processes can use ``maxsize``
+  like normal.
 * Start all of the child processes before you :py:meth:`get<Supervisor.get>` output
   from a queue (to avoid issues involving forking after creating threads).
 * Don't ``close()`` or ``terminate()`` children yourself. Go through the Supervisor.
@@ -122,8 +124,8 @@ def newQueue(maxsize: int = 0) -> multiprocessing.queues.Queue:
     """
     q = _FORK.Queue(maxsize)
     q.cancel_join_thread()
-    # cancel_join_thread() makes it so that if a child is killed then it won't wait
-    # to write all remaining items to the underlying queue.
+    # cancel_join_thread() makes it so that if a child is killed then the parent
+    # won't wait to write all remaining items to the underlying queue.
     return q
 
 
@@ -167,8 +169,8 @@ class _QueueReader:
         while True:
             try:
                 item = self.source.get(timeout=POLL_INTERVAL)
-                # This will hang if the process at the other end died,
-                # which is why we need this entire thread.
+                # This will hang if the process at the other end died while
+                # writing data to the queue. (It died taking a dump; lol.)
             except queue.Empty:
                 if self._stopping.is_set():
                     return
@@ -280,13 +282,11 @@ class Supervisor:
         :return: The child :py:class:`~multiprocessing.Process` objects, in the order they
             were added. An empty list means there is nothing left to wait for or stop.
 
-        This doesn't actually check on the children; a child process that exited but
-        hasn't been noticed (by calling :py:meth:`check`, :py:meth:`join`,
-        :py:meth:`get` or :py:meth:`put`) will still show up here. Call :py:method:`check`
-        if you need an up-to-date answer.
-
-        While the presence of a process in this list doesn't guarantee that it's still alive,
-        the `absence` of a process does guarantee that it is dead.
+        This doesn't actually check on the children; a child process that
+        exited but hasn't been noticed (by calling :py:meth:`check`,
+        :py:meth:`join`, :py:meth:`get` or :py:meth:`put`) will still show up
+        here. Call :py:meth:`check(force=True)<check>` if you need an
+        up-to-date answer.
 
         Example (in a ``__del__``, to clean up if the owner never finished)::
 
@@ -329,7 +329,7 @@ class Supervisor:
         :return: True if nothing is waiting to be read.
 
         Use this instead of ``q.empty()`` on any queue you read with :py:meth:`get`. The
-        reader thread takes items out of ``q`` as soon as they arrive, the underlying
+        reader thread takes items out of ``q`` as soon as they arrive, so the underlying
         Queue is almost always empty.
         """
         reader = self._readerFor(q)
@@ -523,7 +523,8 @@ def _childMain(target: Callable[..., Any], args: tuple) -> None:
     :param args: Its arguments.
 
     This process watches its parent so that it exits if its parent dies.
-    It also takes care of reporting errors to the parent if the child exits.
+    It also takes care of reporting errors (to stderr and by os._exit)
+    if the child exits abnormally.
     """
     watchParent()
     try:
@@ -555,7 +556,8 @@ def watchParent() -> None:
 
     This waits on the parent's sentinel (which becomes readable if the parent exits)
     and also checks to make sure that it isn't an orphan with sibling processes
-    (which can happen if the children share a queue with the dead parent).
+    (which can happen when the parent dies but other children still hold pipes.
+    Fork shenanigans!).
     """
     parent = multiprocessing.parent_process()
     me = multiprocessing.current_process()

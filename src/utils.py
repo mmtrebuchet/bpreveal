@@ -1299,7 +1299,7 @@ class ThreadedBatchPredictor:
     :param quiet: If True, redirect all stderr from tensorflow to the trash.
 
     If a batcher child process dies,
-    the next call to :py:meth:`submitOHE`, :py:meth:`submitString`,
+    a subsequent call to :py:meth:`submitOHE`, :py:meth:`submitString`,
     :py:meth:`outputReady`, :py:meth:`getOutput`, or :py:meth:`getOutputProfile`
     will raise a :py:class:`ChildProcessError`. In this case, any results that were
     in flight are lost and you probably shouldn't trust the batcher to be in a sane
@@ -1343,7 +1343,7 @@ class ThreadedBatchPredictor:
         In this case, the inner call will simply keep batcher alive, and it will
         only shut down when the outermost context exits.
         """
-        if self._contextDepth == 1:
+        if self._contextDepth == 0:
             self.start()
         self._contextDepth += 1
         return self
@@ -1445,7 +1445,9 @@ class ThreadedBatchPredictor:
     def clear(self) -> None:
         """Reset the batcher, emptying any queues and reloading the model.
 
-        This also starts the batcher. Use it to recover after a batcher has died.
+        This also starts the batcher. Technically, you should be able to use
+        this after a batcher crashes, but it's probably better to fix
+        whatever caused the batcher to crash.
         """
         logUtils.info(f"Clearing threaded batcher. Canceling {self._inFlight} predictions.")
         if self.running:

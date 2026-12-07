@@ -6,7 +6,10 @@ BPReveal manuscript (`paper.tex`, not in the repo); the rest from reading the so
 Last synced with the code at `87bf989` (530dev, 2026-11-12). That day's coverage/doc review
 corrected the sections on the solo/transformation/combined models, `linearRegression`, the
 adaptive-λ schedule, data generators, GA result layout, ISM, `coords_stop`, `shiftPisa` and
-the interpreter, and added gotchas 20-25.*
+the interpreter, and added gotchas 20-25. On 2026-12-07 (claude-opus-5-5) the
+multiprocessing sections, gotchas 16 and 19, and the TBP notes were rewritten for
+`bpreveal.internal.supervisor` as of `fd65429`. They absorb the design notes from that
+work (`MULTIPROC_FAILURE_DESIGN.md`, never committed).*
 
 Use this as a quick reference when working in this codebase. When it disagrees with the code,
 the code wins; fix the note. The `claude/` scratch directory that some sessions keep is **not**
@@ -200,7 +203,8 @@ src/
   utils.py                # Utilities, loadModel, loadPisa, (Threaded)BatchPredictor, easy* functions
   schema.py               # JSON schema validation entry point
   schematools/            # JSON schemas for CLI tool inputs (+ testcases/ used by test_schemas)
-  internal/               # interpretUtils, predictUtils, plotUtils, shap, constants, crashQueue,
+  internal/               # interpretUtils, predictUtils, plotUtils, shap, constants, supervisor,
+                          #   crashQueue (unused since fd65429),
                           #   interpreter, and sources built with f2py: libslide.c, libjaccard.c
                           #   (+ .pyf), libushuffle.f90 (Fortran, no .pyf; needs `only:` list)
   tools/                  # Auxiliary CLI tools (shiftPisa, slurm, tileGenome, ...)
@@ -242,11 +246,13 @@ LOGCOUNT_T    = float32
 
 NUM_BASES     = 4
 H5_CHUNK_SIZE = 128      # HDF5 chunk size for all outputs
-QUEUE_TIMEOUT = 600      # seconds; multiprocessing queue timeout
+QUEUE_TIMEOUT = 600      # seconds; used only by crashQueue.py, which nothing uses since fd65429
 ```
 
-`GLOBAL_TENSORFLOW_LOADED` (bool) + `MODEL_LOAD_LOCK` (Lock): prevent TF from being
-imported in child processes before `multiprocessing.Process` forks. Any code that calls
+`GLOBAL_TENSORFLOW_LOADED` (bool): prevents TF from being
+imported in child processes before `multiprocessing.Process` forks. (`MODEL_LOAD_LOCK`, an
+unused lock left from a workaround for a Keras 3.10 same-named-temp-file bug, was removed in
+`fd65429`. If that bug bites again, use a lock around model loading.) Any code that calls
 `loadModel()` or `setMemoryGrowth()` sets this flag. `easyPredict()` and
 `easyInterpretFlat()` assert this flag is False before running.
 
@@ -779,9 +785,10 @@ Both provide the same API:
 
 Auto-tiling: if sequence > inputLength, automatically tiles and averages.
 
-**`ThreadedBatchPredictor`** runs model in a separate `multiprocessing.Process`;
-uses a semaphore to backpressure producers. Semaphore size = `batchSize * numThreads * 32`.
-Deadlock detection: if `sem.get_value() == 0 and predsInFlight > batchSize`, forces output.
+**`ThreadedBatchPredictor`** runs the model in supervised child processes (one per
+`numThreads`). Backpressure is the bounded input queue (10000 per batcher); results queues
+are unbounded. A dead batcher makes a TBP call raise `ChildProcessError` within about a
+second. Details in "Multiprocessing Architecture (Detailed)", System 2.
 
 ---
 
@@ -885,8 +892,11 @@ bases: `Ǎ`, `Č`, `Ǧ`, `Ť` (inserted), `r`, `ř` (random), `d` (deleted)
 
 ## Multiprocessing Architecture
 
-`CrashQueue` (`src/internal/crashQueue.py`): wraps `multiprocessing.Queue`. On `put()` timeout
-(default 600s), calls `cancel_join_thread()` to break deadlocks from crashed consumers.
+Every child process is started and watched by `bpreveal.internal.supervisor` (since
+`fd65429`): a dead child makes the parent raise `ChildProcessError` within about a second, and
+children exit if the parent dies. See "Multiprocessing Architecture (Detailed)" below for the
+design, the reasons behind it, and the per-site notes. `CrashQueue`
+(`src/internal/crashQueue.py`) is no longer used.
 
 Three-process interpretation pipeline (`InterpRunner`):
 1. `_generatorThread`: calls `generator.construct()`, iterates, puts to each inQueue, puts None×numBatchers to signal end
@@ -972,13 +982,14 @@ pushes every Query to **all** inQueues. Multiple batchers on the same metric sha
     `7adb85c`) when it can't set growth, including when the GPU was already initialized.
     That doesn't necessarily mean the GPU is unused.
 
-16. **The interpretation pipeline requires a `fork` start method** — open bug, found
-    2026-08-24. `InterpRunner` passes a locally-defined metric closure to its batcher
-    processes; under a spawn default it either raises
-    `AttributeError: Can't get local object 'profileMetric.<locals>.metric'` or hangs with the
-    batchers asleep on their queues. Any caller that was itself spawned hits this. Pinned as
-    an `expectedFailure` in `test/unit/utils/test_easy_functions.py`, which also carries a
-    `set_start_method("fork", force=True)` workaround to delete once fixed.
+16. **(Fixed in `fd65429`, 2026-12-07.) The interpretation pipeline required a `fork` start
+    method.** `InterpRunner` passes a locally-defined metric closure to its batcher
+    processes; under a spawn default it either raised
+    `AttributeError: Can't get local object 'profileMetric.<locals>.metric'` or hung with the
+    batchers asleep on their queues. The supervisor now always forks BPReveal's children (and
+    warns once if the user set another start method). The `expectedFailure` and the
+    `set_start_method("fork", force=True)` workaround in
+    `test/unit/utils/test_easy_functions.py` are gone; the test is a regular test now.
 
 17. **BED3 input stores description `"."`.** The bed generators take `r.name` from pybedtools,
     which is `"."` for a BED3 interval. The 5.3.0 interpretPisa docs said `""`; Charles fixed
@@ -995,25 +1006,15 @@ pushes every Query to **all** inQueues. Multiple batchers on the same metric sha
     `torch.backends.cudnn.allow_tf32` also defaults to True, so the port will likely see the
     same thing. (That default is from memory and has not been checked.)
 
-19. **A dead interpretation batcher makes `interpretPisa` exit 0 with a broken file** — open
-    bug (Charles confirmed 2026-11-10). Deliberately not pinned by a test until Charles has
-    properly fixed it (2026-11-11); the regression test comes with the fix. If a batcher process exits
-    with an error (seen: an assert in `limitMemoryUsage`'s free-memory check when the GPU was
-    busy), it becomes a zombie and the pipeline stalls for `QUEUE_TIMEOUT` (600 s). The tool
-    then exits with status **0**, leaving an h5 that can't be read. Root cause: `InterpRunner.run`
-    `join()`s children in a fixed order and never checks `exitcode`. A design was discussed
-    (2026-11-10), but nothing is implemented:
-    - Block on `multiprocessing.connection.wait()` over the children's `Process.sentinel`s.
-      The kernel delivers EOF on a sentinel when its child dies for any reason, SIGKILL
-      included. CPython's `ProcessPoolExecutor` uses the same trick.
-    - On a nonzero `exitcode`, terminate the rest and exit nonzero. This only sees direct
-      children.
-    - For `ThreadedBatchPredictor`, `getOutput` would wait on `[outQueue reader, batcher
-      sentinel]`, and a parent watchdog thread on the sentinels would set a failure flag and
-      release the semaphore so a blocked `submitOHE` wakes and raises. A `_stopping` flag
-      tells a clean `stop()` apart from a crash.
-    - Cautions: don't push error markers into a Queue whose lock a dead process may hold.
-      Don't swap Queues for raw Pipes, because the 64 KiB pipe buffer changes backpressure.
+19. **(Fixed in `fd65429`, 2026-12-07.) A dead interpretation batcher made `interpretPisa`
+    exit 0 with a broken file.** Seen: an assert in `limitMemoryUsage`'s free-memory check
+    when the GPU was busy. The batcher became a zombie, the pipeline stalled for
+    `QUEUE_TIMEOUT` (600 s) per stage, and the tool exited **0** with an unreadable h5,
+    because `InterpRunner.run` `join()`ed children in a fixed order and never checked
+    `exitcode`. Every multiprocessing site had a variant of this. All of them now go through
+    `bpreveal.internal.supervisor` (see "Multiprocessing Architecture (Detailed)"): a dead
+    child raises `ChildProcessError` in the parent within about a second. **The promised
+    regression test is not in `test/unit` yet.**
 
 Gotchas 20-25 are open bugs found in the 2026-11-12 review, all confirmed with real data.
 Following Charles's rule, none is pinned by a test until it is fixed. The test modules that
@@ -1064,12 +1065,234 @@ Other notable open bugs from that review:
 - The interpretPisa deprecated-name warning never fires.
 - shiftPisa and shiftBigwigs crash on a shift of 0.
 - filterProc always exits 0.
+- `ThreadedBatchPredictor.getOutput`/`getOutputProfile` on an empty predictor raise
+  `IndexError`, not the documented `queue.Empty`: they pop `_outQueueOrder` before checking
+  `_inFlight`. (Noted 2026-11-25, still true at `fd65429`.)
 
 ---
 
 ## Multiprocessing Architecture (Detailed)
 
-There are **three distinct multiprocessing systems** in BPReveal. They share the CrashQueue primitive but differ in topology, sentinel conventions, and GPU concerns. Architectural changes touching model loading, head count, or output shape must account for all three.
+Since `fd65429` (2026-12-07), every place BPReveal starts child processes goes through
+`src/internal/supervisor.py`, except predictToBigwig, which uses a `ProcessPoolExecutor`.
+Before that, six sites used `CrashQueue` (600 s timeouts), and a dead child made them hang
+for 10+ minutes or exit 0 with broken output (old gotcha 19). `CrashQueue` and
+`QUEUE_TIMEOUT` are now unused; whether to deprecate them (likely for 7.0) is Charles's call.
+The supervisor's docstrings say how to *use* it. Charles cut the implementation reasons from
+them on purpose; they are collected here.
+
+| Site | Children | Queues (`maxsize`) | Parent |
+|---|---|---|---|
+| `InterpRunner` (interpretUtils) | generator, N batchers, one saver per metric | inQueue(100), outQueue(100) per metric, all child-to-child | `with sup: start(); join()`; `parentFinish()` only on success |
+| `ThreadedBatchPredictor` (utils) | one batcher per `numThreads` | inQueue(10000) parent→batcher; outQueue unbounded | long-lived: `start()`, `terminate()` |
+| `runMetrics` (metrics) | calculators, then the region reader | regionQueue, resultQueue, numberQueue, unbounded | reads `numberQueue`, then runs `receiveThread` itself (it was a child before) |
+| `metapeak` (bedUtils) | workers | inQueue, outQueue, unbounded | puts intervals, one `None` per worker, gets one result per worker |
+| `ParallelCounter` (bedUtils) | workers (daemon since fd65429) | inQueue, outQueue, unbounded | long-lived; `__del__` terminates the workers if `done()` was never called |
+| `scanPatterns` (motifUtils) | N−2 scanners + a writer | queryQueue(1024) parent→scanners, hitQueue(1024) scanners→writer | puts indices, one `-1` per scanner, `join()` |
+| `writeBigWig` (predictToBigwig) | `ProcessPoolExecutor(fork, initializer=watchParent)` | – | `list(executor.map(...))` |
+
+---
+
+### The Supervisor (`src/internal/supervisor.py`)
+
+**Failure model.** A *failure* is a supervised child that exits nonzero or by a signal,
+outside `terminate()`. The parent records the first one as a message (child name, pid, exit
+code or signal), terminates the other children, and raises the builtin
+`ChildProcessError(message)`. Failures are sticky: every later call raises a *new*
+`ChildProcessError` with the same message (a fresh object, so tracebacks don't grow). CLI
+tools don't catch it, so they print the traceback and exit 1. The child's own traceback is
+already on stderr. Children are named `<supervisor name>-<target name>-<index>` (e.g.
+`interpretation-_saverThread-5`), a Python-level name only, not the OS process title.
+
+**How the parent notices.**
+- `Process.sentinel` is the read end of a pipe whose write end only the child holds. The
+  kernel closes it when the child exits for any reason, SIGKILL and the OOM killer included.
+  `multiprocessing.connection.wait(sentinels)` checks any number of them with one `poll()`.
+- `join()` blocks on the sentinels directly and doesn't poll. `get(q)` and `put(q, x)` work
+  in `POLL_INTERVAL` (0.5 s) slices with a sentinel check between slices. There is **no
+  overall timeout**: pyBigWig can legitimately block for minutes, and a child silent for 60 s
+  was a tested case.
+- `check(force=False)` is rate-limited to one real check per 0.5 s (otherwise it costs one
+  `time.monotonic()`), and runs at the start of every `get` and `put`. So plain `check()`
+  may not look; `check(force=True)` always does.
+- `terminate()`: SIGTERM to every live child, wait up to `TERMINATE_GRACE` (5 s), then
+  SIGKILL with a bounded join. A process in uninterruptible sleep (hung NFS, a GPU driver
+  call) can survive SIGKILL for a while; it is logged and given up on. Children stopped by
+  `terminate()` are marked reaped directly, never through `_reap`, so a deliberate stop is
+  never a failure. If interrupted (Ctrl-C) during the grace wait, it SIGKILLs the rest,
+  marks them reaped without joining, and re-raises.
+- Per child it tracks only "started" (`pid is not None`) and "reaped" (a set). Reaped can't
+  be derived from `exitcode` or `is_alive()`: both call `waitpid(WNOHANG)`, so a child that
+  died between checks would drop out of `liveChildren()` before `_reap` judged it. Absence
+  from `liveChildren()` does not prove death: given-up-on and interrupted-terminate children
+  are absent and may still be alive briefly, and so are never-started ones (not alive at all).
+- `with sup:` terminates on an exception (KeyboardInterrupt included) and re-raises. On a
+  normal exit it calls `join()`, and terminates if `join()` raises.
+
+**Rejected alternatives** (2026-11-25):
+- `wait([q._reader, *sentinels])` before each `get` (what `ProcessPoolExecutor` does): uses
+  a private attribute and can't cover `put`, because a full queue is a semaphore and you
+  can't `select` on one. TBP, metapeak, ParallelCounter and scanPatterns all block in `put`.
+- A watchdog thread that pushes a "child died" marker into the queue the main thread reads:
+  a child killed while idle in `q.get()` holds that queue's read lock forever, so the marker
+  never arrives.
+- A SIGCHLD handler: process-global and main-thread-only, conflicts with Jupyter, TF and
+  user handlers, and raising at an arbitrary bytecode can corrupt state (say, mid h5py write).
+- Timeouts or heartbeats: rejected by Charles. A child that is alive but stuck is a bug to
+  find with a debugger.
+- Rewriting as `ProcessPoolExecutor`/loky task pools: batchers and scanners are stateful
+  streaming workers, and those pools' result readers do the same blocking `recv()` that has
+  the torn-message problem below.
+
+**Reader threads (`_QueueReader`).** The first `get(q)` or `empty(q)` on a queue starts a
+daemon thread that loops `q.get(timeout=POLL_INTERVAL)` and moves each item into an unbounded
+`queue.SimpleQueue`. The main thread waits on that buffer in 0.5 s slices with `check()` in
+between. The thread exists because of the **torn-message hang**:
+- `Queue.get(timeout)` bounds only the read lock and the `poll()`. Once any byte of a message
+  has arrived, `_recv_bytes` blocks until the whole message is there. Writes larger than
+  `PIPE_BUF` (4 KiB) aren't atomic, so a child that dies mid-write leaves a partial message,
+  and the reader never sees EOF because the parent holds its own copy of the write end. A
+  direct read then blocks forever.
+- It isn't only SIGKILL. `_childMain`'s `os._exit(1)` after an exception (a TF error, a GPU
+  `ResourceExhaustedError`) stops the feeder thread mid-write the same way. TBP results are
+  ~8 KB per head, so a handful fill the 64 KiB pipe, and from then on the feeder is
+  mid-write whenever the pipe is full.
+- Without the thread it was a race: the rate-limited `check()` before a read catches deaths
+  older than 0.5 s, but a tight submit/drain loop can reach the torn message inside that
+  window. Now only the reader thread is stranded. It keeps that queue's read lock until the
+  process exits, and it's a daemon, so exit isn't delayed. A torn message between two
+  children (InterpRunner, scanPatterns) blocks only the reading child; the parent sees the
+  writer's sentinel and terminates everyone.
+- If a read raises (an item that can't be unpickled, say), the reader passes the exception
+  to `get`, which raises it. That reader exits, and the next `get` starts a new one.
+- `join()` and `terminate()` stop the readers with a flag; each exits once its queue stays
+  empty for one poll interval. Items already read stay readable after `join()`.
+- A child-side alternative (on an exception, close the child's queues and give the feeders
+  ~2 s before `os._exit`) was considered and not added: it doesn't cover SIGKILL and relies
+  on multiprocessing's feeder thread naming.
+
+Consequences, which are the usage rules in the module docstring:
+- Once a queue is read through the supervisor, read it only with `get`/`empty`. The reader
+  drains it, so `q.empty()` is almost always True. TBP (`outputReady`, `getOutput*`) and
+  `ParallelCounter.addQuery` use `sup.empty()` for this reason.
+- `maxsize` on a queue the parent reads doesn't hold the children back, because the buffer
+  is unbounded. No BPReveal site has one. A bounded buffer (`maxsize=1`) would restore the
+  backpressure at the cost of a timed put loop in the reader and items dropped on stop;
+  Charles kept it unbounded.
+- `join()` can deadlock if a child has more than 64 KiB of unread output in a queue the
+  parent has never read: the child can't exit, because its feeder is blocked on the full
+  pipe and a normal exit joins the feeder. Call `get` or `empty` on that queue once first.
+- Start every child before the first `get`/`empty`. Forking with reader threads running is
+  the usual hazard of forking a multithreaded process: only the forking thread exists in the
+  child, and a thread-level lock held at that instant stays held. The readers mostly sit in
+  `poll()` holding only the queue's cross-process lock, so the real exposure is small
+  (unpickling can take import locks). Python 3.12 emits a `DeprecationWarning` (hidden by the
+  default filters) for a fork with live threads. The parent is often multithreaded anyway:
+  queue feeder threads start on its first `put`, and TF starts threads if loaded.
+
+**`newQueue(maxsize)`** returns a fork-context `Queue` with `cancel_join_thread()` already
+called in the creating (parent) process. A process that has put data on a queue normally
+waits at exit until its feeder thread has flushed it into the pipe. If the reader died, or
+stopped reading (a TBP left running with a backlog), the parent hangs at exit. Skipping the
+wait is safe because every site consumes its results before the parent exits, and because the
+flag is per process: `Queue._after_fork` resets it in children, so children still deliver
+their output before exiting.
+
+**The child wrapper (`_childMain`).**
+1. `watchParent()`.
+2. `target(*args)`. On a normal return, multiprocessing's normal exit flushes the child's
+   queues and the child exits 0.
+3. On an exception: print `Process <name>:` and the traceback, flush stdio, `os._exit(1)`.
+   - Why `os._exit`: a child that put more than 64 KiB on an unread queue and then raises
+     doesn't exit otherwise. It sits in multiprocessing's exit handler joining its feeder
+     thread, with `exitcode None`, indistinguishable from a working child. Its unsent data is
+     worthless anyway.
+   - `sys.exit(1)` doesn't skip that wait: `SystemExit` unwinds into `Process._bootstrap`,
+     whose `finally` runs `util._exit_function()` (the feeder joins) and then
+     `threading._shutdown()`. Letting the exception propagate has the same problem, and the
+     traceback would print only after the joins.
+   - `sys.exit(0)` or `sys.exit(None)` counts as a normal return. `sys.exit(n)` exits with n
+     for 1 ≤ n ≤ 255 and with 1 otherwise (`sys.exit(256)` would wrap to 0).
+     `sys.exit("msg")` prints the message and exits 1. KeyboardInterrupt is included.
+
+**Fork only.** Processes and queues come from `multiprocessing.get_context("fork")`,
+whatever the process-wide default. Each `Supervisor()` checks
+`get_start_method(allow_none=True)`; anything but `None` or `"fork"` logs one warning per
+process (`logUtils.logFirstN`). Reasons:
+- InterpRunner hands its batchers a metric closure (`profileMetric.<locals>.metric`), which
+  can't be pickled (old gotcha 16). Fork has no pickling constraints on targets or args.
+- A forked child ends with `os._exit` and never runs interpreter teardown, so a nonzero exit
+  code always means it failed while working; no "finished cleanly" bookkeeping is needed.
+- Charles: changing the start method around a multiprocessing library is on the user.
+
+Consequence: a user who loaded TF and then set spawn so that TBP would work now gets a forked
+batcher that fails the TF-already-loaded assert, which is an immediate `ChildProcessError`
+plus the warning. Revisit the warning when the Python pin moves: 3.14 reportedly makes
+forkserver the Linux default (unverified), which would make it fire spuriously.
+
+**Parent death (`watchParent`).** A daemon thread in each child writes one line to stderr
+and calls `os._exit(1)` when `multiprocessing.parent_process()`'s sentinel fires, or when a
+check every `PARENT_POLL_INTERVAL` (1 s) finds `os.getppid() != parent.pid`.
+- Why both checks: every process the parent forks *later* (including a user's `Pool`
+  worker) inherits the parent's write end of this child's sentinel pipe, because
+  multiprocessing's `Popen` keeps it open in the parent. The sentinel then fires only when
+  those siblings exit too (measured: 8 s late, when the sibling exited). `getppid()` changes
+  the moment the parent dies.
+- Why compare with `parent.pid` and not `getppid()` taken at startup: it also catches a
+  parent that died between the fork and the watcher starting.
+- Why not `prctl(PR_SET_PDEATHSIG)`: Linux sends it when the parent *thread* that forked the
+  child exits, not the process. A TBP started from a worker thread would die with that thread.
+- Public so it can be a `ProcessPoolExecutor` initializer. The "already watching" flag lives
+  on `current_process()`, which is a fresh object after a fork, so it can't leak to children.
+- A child inside a long GIL-holding C call can't run the watcher until the call returns.
+- No SIGTERM handler, because a library shouldn't install signal handlers. A parent killed by
+  SIGTERM (which skips atexit) or SIGKILL is covered by the watcher; `scancel` kills the
+  whole job cgroup anyway.
+
+**`ChildProcessError` details.**
+- It's an `OSError` subclass (the builtin is meant for ECHILD), so an `except OSError:`
+  around a supervised call also catches a child's failure. Keep such `try` blocks narrow.
+  Charles chose the builtin over a custom `RuntimeError` subclass on 2026-12-04, knowing this.
+- It's raised `from None` in `_raiseIfFailed`. `get` and `put` notice a failure while
+  handling the `queue.Empty`/`queue.Full` of a poll slice, and without `from None` every
+  traceback would start with that, then "During handling of the above exception...". Side
+  effect: an exception the caller was handling isn't printed either (it's in `__context__`).
+- Not `queue.Empty` (what the old TBP effectively raised after 600 s): that's documented as
+  "the batcher is empty", so drain loops would stop quietly with partial results.
+- `scanPatterns` raised `RuntimeError` for a dead child before fd65429.
+
+**Measured.** Stdlib scenarios: failure to exception 0.50–0.51 s; parent SIGKILL to
+children gone 0.5 s (with a later-forked sibling), 0.05 s (executor). GPU integration run
+(2026-12-07, `5448723` with and without the change): outputs identical for metapeak,
+ParallelCounter, metrics and `easyPredict`, `easyInterpretFlat` counts within 9.5e-7. Seven
+injected faults all raised within 0.6 s with no children left; the old code hung on all four
+CPU-only faults until a 120 s cap.
+
+**Not handled / known limitations.**
+1. A child that is alive but stuck (deadlock, spin). Out of scope by decision.
+2. An item the parent's feeder can't pickle (say, an unpicklable TBP `label`) is printed and
+   dropped by multiprocessing's feeder thread, and the parent waits for its result forever.
+   (With CrashQueue it got `queue.Empty` after 600 s.) Same "stuck, not dead" class.
+3. A `get` after every child exited 0 without sending waits forever. Skipped by decision:
+   only a bug in BPReveal's own child code can cause it.
+4. A leaked feeder thread after a failure: if a child dies with input still queued for it,
+   the parent's feeder thread for that queue stays blocked on the full pipe, holding its
+   buffer (up to 10000 sequences per TBP batcher), until the process exits. It affects a
+   Jupyter session that repeatedly catches the error and calls `clear()`, or that leaves a
+   `with predictor:` block early with input queued. Not a regression; a fix would need the
+   private `_reader`/`_writer`, and draining the pipe ourselves can block on a torn message.
+5. Each torn message strands one daemon reader thread for the life of the process.
+6. A parent busy elsewhere (long work between TBP calls) notices a death at its next call.
+7. A file a saver or writer was writing is left partial on failure. Whether to delete or
+   rename it is open.
+8. `Supervisor` and TBP are not thread-safe. Use each from one thread.
+
+**Tests.** Nothing in `test/unit` kills a child yet. The 25 stdlib scenario tests and the
+GPU fault-injection harness used during development lived in the uncommitted `claude/`
+scratch area, so a dead-child regression test is still owed (old gotcha 19 promised one with
+the fix). `test_multiproc.py` covers submit-everything-then-read and `start()` while
+running; its docstring still describes the removed semaphore.
+`test_easy_functions.TestInterpretRunnerStartMethod` covers fork-only under a spawn default.
 
 ---
 
@@ -1097,8 +1320,12 @@ Used by PISA and flat interpretation (`interpretPisa.py`, `interpretFlat.py`).
 - `numThreads` = total batcher processes; must be `>= len(metrics)` AND a multiple of `len(metrics)`.
 - Saver counts `None` sentinels: each batcher sends one `None` when exhausted; saver waits for `numBatchers` Nones before calling `done()`.
 - `memFrac` per batcher: 1 thread→0.9, 2→0.4, 3→0.25, 4+→0.7/N. Set before loading TF.
-- All processes are `daemon=True`; parent joins them in order: genThread → batchers → savers.
-- After all savers join, `parentFinish()` is called on each Saver **in the parent thread**.
+- All children are supervised, started in the order generator, batchers, savers. Queues are
+  `newQueue(100)`. `run()` is `with sup: sup.start(); sup.join()`.
+- If every child succeeded, `parentFinish()` is called on each Saver **in the parent**. If
+  any child failed, `run()` raises `ChildProcessError`, `parentFinish()` is not called, and
+  the CLI exits 1 (an h5 a saver was writing is left partial). Calling `run()` twice re-runs
+  `parentFinish()` (the second `start()`/`join()` are no-ops) where the old code raised.
 
 **Sentinel:** `None` (put into queue by generator/batcher at end of stream).
 
@@ -1138,31 +1365,69 @@ predictor the caller passes. `runGa.py` and `test_ga_population` pass a plain
   submit → inQueue[0] → (round-robin)
 ```
 
-**Each child process runs a `BatchPredictor`** (single-process synchronous predictor) in a loop reading from its `inQueue`. Inputs are `(sequence, label)` tuples; control messages are strings `"finishBatch"` and `"shutdown"`.
+**Each child process runs a `BatchPredictor`** (single-process synchronous predictor) in
+`_batcherThread`, reading its `inQueue`. Inputs are `(sequence, label)` tuples; the only
+control message is `"finishBatch"`. It runs until the parent terminates it. Its 0.1 s idle
+poll with the partial-batch heuristic (`_inWaiting > batchSize / numWaits`) is what lets
+`outputReady()` see a partial batch finish while the caller submits slowly.
 
 **Order preservation:** parent keeps `_outQueueOrder` deque; each submission records which child queue it went to. `getOutput()` pops from `_outQueueOrder` to know which child to read from next.
 
-**Backpressure (semaphore):**
-- Semaphore capacity = `batchSize * numThreads * 32`
-- Parent acquires semaphore before each `submitOHE()`; child releases after each prediction exits
-- `BatchPredictor` auto-flushes a partial batch when `inWaiting >= batchSize * 16`
-  - **These constants are paired**: 32 (semaphore) and 16 (auto-flush threshold) must stay in sync or deadlocks will occur
-- Explicit deadlock escape: if `sem.get_value() == 0` AND `predsInFlight > batchSize`, child forces one output immediately (in `utils._batcherThread`)
-- `submitOHE` calls `self._sem.acquire(block=True, timeout=6)` and ignores the return value, so a full semaphore costs a 6 s stall, not a hang. (Unclear whether that's an intentional escape.)
+**Backpressure:**
+- The bounded inQueue (10000) is the backpressure: `submitOHE` (`sup.put`) blocks while a
+  batcher has 10000 unread queries, so the caller can't outrun the GPU.
+- The outQueue is unbounded, so a batcher never blocks on its results. Submitting
+  everything and then reading works for any N (`test_multiproc`); unread results cost the
+  same memory as in a plain `BatchPredictor`.
+- The child's `BatchPredictor` runs a batch on its own once `_inWaiting >= batchSize * 16`.
+  That constant is no longer paired with anything.
+- History: a semaphore (`batchSize * numThreads * 32`), a forced-output "deadlock" branch,
+  `outQueue.full()` guards and a 6 s acquire escape arrived together in `345c6e8` to fix
+  "queues would time out". The root cause was a bounded outQueue plus CrashQueue's 600 s
+  timeouts. All of it was removed in fd65429.
+
+**Supervision:**
+- `submitOHE` is `sup.put(inQueue, ...)`.
+- `outputReady()` runs the rate-limited `check()` and returns `not sup.empty(outQueue)`.
+  makePredictions only calls `getOutput` once `outputReady()` says True, so this is where
+  its loop notices a dead batcher.
+- `getOutput`/`getOutputProfile`: if `sup.empty(outQueue)`, send `"finishBatch"` with
+  `sup.put`; then `sup.get(outQueue)`.
+- After a batcher dies, a call within about a second raises `ChildProcessError` (checks are
+  rate-limited, so not necessarily the very next one). In-flight results are lost.
 
 **Lifecycle:**
-- `start()`: creates semaphore + inQueues + outQueues + Process objects, starts them all.
-  If already running, warns and does nothing. (Before 5.3.0 / 2fc9322 it replaced the
-  semaphore even when running, so the parent and children held different semaphores and
-  each submit past capacity stalled 6 s on `acquire(timeout=6)`. The realistic trigger was
-  `start=True` + `with predictor:`. Regression test in `test/unit/test_multiproc.py`.)
-- `stop()`: sends `"shutdown"` to each inQueue, joins each process (5s timeout, then `.terminate()`)
-- Context manager (`with predictor:`): nestable; only starts/stops at outermost level (`_contextDepth`)
-- `clear()`: stop + start (reloads model in child)
+- `start()`: makes a `Supervisor`, the queues and the batchers, and starts them. If that
+  fails partway (fork hitting ENOMEM), it terminates the ones it started and leaves the
+  object restartable. If already running, it warns and does nothing (regression test in
+  `test_multiproc.py`: before 5.3.0 / `2fc9322` it replaced the semaphore while running).
+- `stop()` is `sup.terminate()` and never raises for a dead batcher (you heard about that
+  from whichever call noticed it). State is reset in a `finally`, so an interrupted stop
+  leaves the object stopped and restartable. No grace period: unretrieved results are
+  discarded anyway, and the kernel and CUDA driver reclaim GPU memory however the process
+  exits.
+- `clear()`: stop + start (reloads the model in the child). It works after a crash, but
+  Charles's docstring recommends fixing the cause instead.
+- Context manager: nestable. `__enter__` calls `start()` only at depth 0 and increments the
+  depth *after* `start()` succeeds (Python doesn't call `__exit__` when `__enter__` raises, so
+  incrementing first would leave the depth stuck at 1). It returns `self`, as does
+  `BatchPredictor.__enter__`. `__exit__` stops at depth 0. A predictor made with
+  `start=True` and then used in `with` is stopped at the end of the block; `gaOptimize`'s
+  `with self.predictor:` around each generation does this.
+- `__del__`: if running, `stop()`. An exception is re-raised (Python reports it as
+  "Exception ignored in ..." and carries on) unless `sys is None or sys.is_finalizing()`.
+  At interpreter shutdown, multiprocessing's atexit handler has already terminated the daemon
+  batchers, and module globals may already be `None`: CPython wipes the dicts of surviving
+  modules in reverse import order, `sys` and `builtins` last. `sys.is_finalizing()` is False
+  inside atexit handlers and True during module teardown. `sys` itself is `None` once
+  `utils`' own dict is wiped, hence the `is not None`. (The stdlib's alternative is binding
+  what `__del__` needs as default arguments, like `subprocess.Popen.__del__`.) A raise
+  mid-run means a TBP/supervisor bug or misuse, so it stays visible.
 
 **TF isolation constraint** (critical): `_batcherThread` asserts `not constants.getTensorflowLoaded()` at entry. This means **the parent process must not import tensorflow or call `loadModel()`/`setMemoryGrowth()`/`limitMemoryUsage()` before spawning a `ThreadedBatchPredictor`**. The `GLOBAL_TENSORFLOW_LOADED` flag is set by any of those functions. Once set, `ThreadedBatchPredictor`, `easyPredict()`, and `easyInterpretFlat()` become unavailable. This is enforced at runtime and will raise an AssertionError.
 
-**Sentinel:** string `"shutdown"` to stop; string `"finishBatch"` to force-flush pending work.
+**Control message:** string `"finishBatch"` to force-flush pending work. There is no
+shutdown message; the batchers are terminated.
 
 ---
 
@@ -1182,9 +1447,40 @@ Used by `motifScan.py` for scanning contribution score HDF5 files for motif hits
 - Each scanner process creates a `PatternScanner`, loops reading from `queryQueue`, calls `scanner.scanIndex(idx)` for each, and calls `scanner.done()` (which sends a `-1` to `hitQueue`) on receiving `-1`.
 - Writer process counts down from `numThreads - 2`; when it reaches 0, closes the TSV and exits.
 - **No GPU involved**; purely CPU-bound.
-- Uses plain `multiprocessing.Queue(1024)`, NOT `CrashQueue`.
+- Supervised; both queues are `newQueue(1024)`. The main thread feeds through `sup.put`, so a
+  dead scanner or writer is noticed even while it's blocked on a full queryQueue. The writer
+  waits as long as it takes for hits (the old 11 × 600 s retry loop, about 110 min, is gone).
+  `sup.join()` raises `ChildProcessError` (before fd65429, an explicit `exitcode` check
+  raised `RuntimeError`).
 
 **Sentinel:** integer `-1` (not `None`).
+
+---
+
+### Other sites: metrics, metapeak, ParallelCounter, predictToBigwig
+
+- **`runMetrics`:** calculators and the region reader are supervised children (calculators
+  start first). The parent reads `numberQueue` with `sup.get`, then runs `receiveThread`
+  itself; that was a separate writer process before fd65429. `receiveThread` requires the
+  supervisor, and because it now runs in the caller's process it closes the output file
+  only if it opened one, and just flushes stdout otherwise. BUG-28b (a `track` line in the
+  bed) still fails, but in about 0.5 s instead of 600 s.
+- **`metapeak`:** `with Supervisor(...)`, one result per worker, then `join()`. An interrupt
+  (Ctrl-C in Jupyter) terminates the workers.
+- **`ParallelCounter`:** workers are daemon processes owned by a supervisor. `self.threads`
+  still lists them (it's a public attribute). `addQuery`, `getResult` and `done` go through
+  the supervisor, and `addQuery`'s drain loop asks `sup.empty(outQueue)`. `__del__`
+  terminates the workers if the counter is collected without `done()`.
+- **`writeBigWig` (predictToBigwig):** `ProcessPoolExecutor(numThreads,
+  mp_context=fork, initializer=watchParent).map`, collected with `list()` in order. A killed
+  worker raises `BrokenProcessPool` (the old `Pool.map` hung forever). On any exception in
+  the parent, including Ctrl-C, it terminates the workers and calls
+  `shutdown(wait=False, cancel_futures=True)`:
+  - Why terminate explicitly: `cancel_futures` drops only chromosomes that haven't started,
+    and interpreter exit waits for running ones (measured 38.5 s vs 0.00 s for 20 s tasks).
+  - How: Python 3.12 has no public way to kill an executor's workers, so it terminates the
+    children that appeared in `multiprocessing.active_children()` after the executor was
+    made. The code has a TODO to switch to 3.14's `terminate_workers`.
 
 ---
 
@@ -1398,7 +1694,7 @@ Once TF is fully removed, the `GLOBAL_TENSORFLOW_LOADED` flag and the entire pro
 
 Specifically:
 - The flag in `constants.py` and `constants.getTensorflowLoaded()` / `setTensorflowLoaded()` can be removed
-- The `MODEL_LOAD_LOCK` can be removed
+- (`MODEL_LOAD_LOCK` is already gone, removed in `fd65429`.)
 - `setMemoryGrowth()` / `limitMemoryUsage()` become no-ops or are removed
 - The assertion in `_batcherThread()` (`assert not constants.getTensorflowLoaded()`) goes away
 - `easyPredict()` and `easyInterpretFlat()` no longer need to check the flag
@@ -1456,6 +1752,10 @@ Charles confirmed that float32 tolerance (not bit-for-bit) is acceptable for "sa
 - **Git-tracked vs. not.** `.gitignore` has `/test/*` with `!/test/unit/`, so `test/unit` is
   tracked and the rest of `test/` (acceptance-test output) isn't. `demoData/` is ignored and
   shipped as a tarball. The `claude/` scratch directory is not committed.
+- **Docstrings are for users; implementation reasons go here** (Charles, 2026-12-07).
+  Docstrings and the generated docs should say how to use the code, with gotchas. Why the
+  code is built the way it is (rejected alternatives, CPython internals it relies on) goes in
+  this file.
 - **Cluster jobs.** Write SLURM scripts with BPReveal's own `src/tools/slurm.py`. Charles
   reviews and submits them; Claude never submits jobs.
 - **Out of scope for tests** (Charles, 2026-07-29): the lean-value/barrier method and the MNase
@@ -1487,8 +1787,9 @@ declare tags; `test_suite_wiring` checks.
 
 As of 2026-11-12 the full suite has **431 tests**. Under coverage.py it took 613 s on an RTX
 3090 Ti; the plain run time was not measured then (the 236-test suite took about 140 s). The
-expected result is `OK (expected failures=1)`. The one expected failure is gotcha 16, the fork
-start method in `utils/test_easy_functions.py`. Uses **`unittest`, not pytest.** The
+expected result was `OK (expected failures=1)`, the one being gotcha 16. `fd65429` fixed that
+and removed the decorator, so the expected result is now plain `OK` (the full suite hasn't
+been rerun since; the affected modules passed). Uses **`unittest`, not pytest.** The
 `bpreveal-312test` env is the one Charles uses for this suite.
 
 Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% after
@@ -1505,8 +1806,9 @@ Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% aft
   top-level modules:
   - `test_pipeline_smoke.py`: prepareTrainingData → trainSoloModel → makePredictions →
     interpretPisa on real yeast MNase data.
-  - `test_multiproc.py`: ThreadedBatchPredictor semaphore backpressure and `start()`
-    regressions.
+  - `test_multiproc.py`: ThreadedBatchPredictor backpressure (submit everything, then read)
+    and `start()` regressions. Its docstring still describes the semaphore that `fd65429`
+    removed.
   - `test_suite_wiring.py`: tests the runner itself, using `suiteFixtures/`.
 - **`suiteSetup.py`** runs each test module in its own `sys.executable` subprocess. The child
   logs per-test outcomes as JSON lines, and the parent replays them, so output looks like a
