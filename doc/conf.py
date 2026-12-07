@@ -45,7 +45,8 @@ man3 = ["addNoiseUtils", "bedUtils", "callbacks", "colors", "constants",
         "disableTensorflowLogging", "files", "gaOptimize", "generators",
         "interpretUtils", "jaccard", "layers", "logUtils", "losses", "models",
         "motifUtils", "plotting", "plotUtils", "predictUtils", "schema",
-        "slurm", "training", "ushuffle", "utils", "crashQueue", "interpreter"]
+        "slurm", "training", "ushuffle", "utils", "crashQueue", "interpreter",
+        "supervisor"]
 man7 = ["bnf", "breakingChanges", "changelog", "countsLossReweighting",
         "license", "modelArchitectures", "philosophy", "pisa", "programs",
         "releaseChecklist", "setup", "workflow"]

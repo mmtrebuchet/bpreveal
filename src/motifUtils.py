@@ -24,9 +24,9 @@ You can find a copy it ``etc/bpnet_license.txt``.
 
 import csv
 import multiprocessing
+import multiprocessing.queues
 from typing import Literal
 from collections.abc import Iterable
-import queue
 import h5py
 import numpy as np
 import numpy.typing as npt
@@ -37,7 +37,7 @@ from bpreveal.internal.constants import IMPORTANCE_AR_T, IMPORTANCE_T, \
     GENOME_NUCLEOTIDE_FREQUENCY
 from bpreveal.logUtils import wrapTqdm
 from bpreveal import logUtils
-from bpreveal.internal.crashQueue import CrashQueue
+from bpreveal.internal.supervisor import Supervisor, newQueue
 try:
     from bpreveal import jaccard
 except ModuleNotFoundError:
@@ -1225,7 +1225,7 @@ class PatternScanner:
     to assign scores.
     """
 
-    def __init__(self, hitQueue: CrashQueue, contribFname: str,
+    def __init__(self, hitQueue: multiprocessing.queues.Queue, contribFname: str,
                  patternConfig: list[dict]) -> None:
         """A tool to run the actual scans.
 
@@ -1311,7 +1311,8 @@ class PatternScanner:
         self.hitQueue.put(-1)
 
 
-def scannerThread(queryQueue: CrashQueue, hitQueue: CrashQueue,
+def scannerThread(queryQueue: multiprocessing.queues.Queue,
+                  hitQueue: multiprocessing.queues.Queue,
                   contribFname: str, patternConfig: list[dict]) -> None:
     """The thread for one scanner.
 
@@ -1337,7 +1338,8 @@ def scannerThread(queryQueue: CrashQueue, hitQueue: CrashQueue,
         scanner.scanIndex(curQuery)
 
 
-def writerThread(hitQueue: CrashQueue, scannerThreads: int, tsvFname: str) -> None:
+def writerThread(hitQueue: multiprocessing.queues.Queue, scannerThreads: int,
+                 tsvFname: str) -> None:
     """A thread that runs concurrently with however many scanners you're using.
 
     It reads from hitQueue and saves out any hits to a tsv file.
@@ -1348,8 +1350,6 @@ def writerThread(hitQueue: CrashQueue, scannerThreads: int, tsvFname: str) -> No
         down the queue when it's done, and the writer needs to know how many of these
         special values to expect before it knows that all the scanners have finished.
     :param tsvFname: The name of the tsv file that should be written.
-    :raise queue.Empty: If the writer has been hanging out for a long time without seeing
-        any hits.
     """
     threadsRemaining = scannerThreads
     logUtils.debug("Starting writer.")
@@ -1361,19 +1361,8 @@ def writerThread(hitQueue: CrashQueue, scannerThreads: int, tsvFname: str) -> No
         writer = csv.DictWriter(outTsv, fieldnames=fieldNames,
                                 delimiter="\t", lineterminator="\n")
         writer.writeheader()
-        numWaits = 0
         while True:
-            try:
-                ret = hitQueue.get()
-            except queue.Empty:
-                logUtils.warning("Exceeded timeout waiting to see a hit. Either your motif is very"
-                                 " rare, or there is a bug in the code. If you see this message"
-                                 " multiple times, that's a bug.")
-                numWaits += 1
-                if numWaits > 10:
-                    logUtils.error("Over ten timeouts have occurred. Aborting.")
-                    raise
-                continue  # Go back to the top of the loop - we don't have a ret to process.
+            ret = hitQueue.get()
             if ret == -1:
                 threadsRemaining -= 1
                 if threadsRemaining <= 0:
@@ -1397,43 +1386,34 @@ def scanPatterns(contribH5Fname: str, patternConfig: list[dict],
         one saving results, and all the rest furiously scanning the query sequences for matches.
         I suggest running rampant with as many threads as they'll let you use, the scanning is very
         computationally expensive!
+    :raise ChildProcessError: If a scanner or the writer exits abnormally. Results are
+        invalid in that case.
 
     """
     assert numThreads >= 3, "Scanning requires at least three threads. " \
                             "(but works great with fifty!)"
     # A queue size of 1024 is reasonable.
-    queryQueue = CrashQueue(1024)
-    hitQueue = CrashQueue(1024)
+    queryQueue = newQueue(1024)
+    hitQueue = newQueue(1024)
     logUtils.debug("Queues built. Starting threads.")
-    scannerProcesses = []
-    for _ in range(numThreads - 2):
-        scanProc = multiprocessing.Process(target=scannerThread,
-                                           args=[queryQueue, hitQueue, contribH5Fname,
-                                                 patternConfig], daemon=True)
-        scannerProcesses.append(scanProc)
-    writeProc = multiprocessing.Process(target=writerThread,
-                                        args=[hitQueue, numThreads - 2, tsvFname],
-                                        daemon=True)
-    logUtils.info("Starting threads.")
-    for t in scannerProcesses:
-        t.start()
-
-    writeProc.start()
-    with h5py.File(contribH5Fname, "r") as fp:
-        # How many queries do I need to stuff down the query queue?
-        numRegions = np.array(fp["coords_start"]).shape[0]
-    logUtils.debug("Starting to send queries to the processes.")
-    for i in wrapTqdm(range(numRegions)):
-        # The queries are generated by the main thread.
-        queryQueue.put(i)
-    logUtils.debug("Done adding queries to the processes. Waiting for scanners to finish.")
-    for _ in range(numThreads - 2):
-        queryQueue.put(-1)
-
-    for t in scannerProcesses:
-        t.join()
-    writeProc.join()
-    if any(p.exitcode != 0 for p in scannerProcesses + [writeProc]):
-        raise RuntimeError("One of the processes died unexpectedly. Results are invalid.")
+    with Supervisor("motifScan") as sup:
+        for _ in range(numThreads - 2):
+            sup.addProcess(scannerThread,
+                           (queryQueue, hitQueue, contribH5Fname, patternConfig))
+        sup.addProcess(writerThread, (hitQueue, numThreads - 2, tsvFname))
+        logUtils.info("Starting threads.")
+        sup.start()
+        with h5py.File(contribH5Fname, "r") as fp:
+            # How many queries do I need to stuff down the query queue?
+            numRegions = np.array(fp["coords_start"]).shape[0]
+        logUtils.debug("Starting to send queries to the processes.")
+        for i in wrapTqdm(range(numRegions)):
+            # The queries are generated by the main thread.
+            sup.put(queryQueue, i)
+        logUtils.debug("Done adding queries to the processes. Waiting for scanners to finish.")
+        for _ in range(numThreads - 2):
+            sup.put(queryQueue, -1)
+        # Raises ChildProcessError if any scanner or the writer failed.
+        sup.join()
     logUtils.info("Done scanning.")
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa

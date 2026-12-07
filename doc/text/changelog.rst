@@ -98,7 +98,8 @@ CONTRIBUTORS:
     * Melanie suggested the ability to use multiple entries in a single bed with ``interpretPisa``.
     * Charles did the coding.
     * Claude provided some assistance and chased down some difficulties in the
-      interpretUtils refactor. It also rewrote the ushuffle module in Fortran.
+      interpretUtils refactor. It also rewrote the ushuffle module in Fortran and
+      came up with the Supervisor class.
 
 BPReveal 5.2.x
 ^^^^^^^^^^^^^^

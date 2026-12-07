@@ -1,12 +1,12 @@
 """Lots of helpful utilities for working with models."""
 from collections import deque
-import multiprocessing
-import multiprocessing.synchronize
+import multiprocessing.queues
 import subprocess as sp
 import typing
 import queue
 from collections.abc import Iterable
 import h5py
+import sys
 import scipy
 import pyBigWig
 import pysam
@@ -18,7 +18,7 @@ from bpreveal.logUtils import setVerbosity, wrapTqdm  # pylint: disable=unused-i
 from bpreveal.internal.constants import NUM_BASES, ONEHOT_AR_T, PRED_AR_T, ONEHOT_T, \
     LOGCOUNT_T, LOGIT_AR_T, IMPORTANCE_AR_T, IMPORTANCE_T, PRED_T
 from bpreveal.internal import constants
-from bpreveal.internal.crashQueue import CrashQueue
+from bpreveal.internal.supervisor import Supervisor, newQueue
 
 
 def loadModel(modelFname: str):  # noqa: ANN201
@@ -956,8 +956,9 @@ class BatchPredictor:
         del numThreads
         del produceProfiles
 
-    def __enter__(self):
+    def __enter__(self) -> "BatchPredictor":
         """Do nothing; context manager is a no-op for a non-threaded ``BatchPredictor``."""
+        return self
 
     def __exit__(self, exceptionType, exceptionValue, exceptionTraceback):  # noqa: ANN001
         """Quit the context manager.
@@ -1027,9 +1028,6 @@ class BatchPredictor:
             self._inWaiting += 1
 
         if self._inWaiting >= self._batchSize * 16:
-            # Note that the batchSize * 16 is half the limit of the semaphore
-            # for the threaded predictor. Don't change the 16 here unless
-            # you change the 32 there, or you'll hit deadlocks!
             # We have a ton of sequences to run, so go ahead
             # and run a batch real quick.
             self.runBatch()
@@ -1300,6 +1298,13 @@ class ThreadedBatchPredictor:
         of output you will want so it can have it ready for you when you need it.
     :param quiet: If True, redirect all stderr from tensorflow to the trash.
 
+    If a batcher child process dies,
+    the next call to :py:meth:`submitOHE`, :py:meth:`submitString`,
+    :py:meth:`outputReady`, :py:meth:`getOutput`, or :py:meth:`getOutputProfile`
+    will raise a :py:class:`ChildProcessError`. In this case, any results that were
+    in flight are lost and you probably shouldn't trust the batcher to be in a sane
+    state.
+
     """
 
     def __init__(self, modelFname: str, batchSize: int, start: bool = False,
@@ -1314,7 +1319,7 @@ class ThreadedBatchPredictor:
         # Since I'll be putting things in and taking them out often,
         # I'm going to use a queue data structure, where those operations
         # are efficient.
-        self._batchers = None
+        self._supervisor: Supervisor | None = None
         self._numThreads = numThreads
         self.running = False
         self._quiet = quiet
@@ -1322,7 +1327,7 @@ class ThreadedBatchPredictor:
         if start:
             self.start()
 
-    def __enter__(self):
+    def __enter__(self) -> "ThreadedBatchPredictor":
         """Start up a context manager.
 
         Used in a context manager, this is the first thing that gets called
@@ -1338,9 +1343,10 @@ class ThreadedBatchPredictor:
         In this case, the inner call will simply keep batcher alive, and it will
         only shut down when the outermost context exits.
         """
-        self._contextDepth += 1
         if self._contextDepth == 1:
             self.start()
+        self._contextDepth += 1
+        return self
 
     def __exit__(self, exceptionType, exceptionValue, exceptionTraceback):  # noqa: ANN001
         """When leaving a context manager's with statement, shut down the batcher."""
@@ -1360,29 +1366,34 @@ class ThreadedBatchPredictor:
         If you submit sequences without starting the batcher,
         this method will be called automatically (with a warning).
         """
-        # The semaphore will block when the batchers have a lot of work to do. The size of
-        # the semaphore is twice the total backlog capacity of the batchers.
         if not self.running:
-            self._sem = multiprocessing.Semaphore(self._batchSize * self._numThreads * 32)
             logUtils.debug("Starting threaded batcher.")
-            assert self._batchers is None, "Attempting to start a new batcher when an "\
-                "old one is still alive." + str(self._batchers)
+            assert self._supervisor is None, "Attempting to start a new batcher when an "\
+                "old one is still alive."
             self._inQueues = []
             self._outQueues = []
-            self._batchers = []
-
+            # The bounded input queue handles backpressure: submitOHE blocks while a
+            # batcher has 10000 unread queries. The output queue is unbounded, so a
+            # batcher never blocks on its results; they wait there until the caller asks
+            # for them, however long it submits before reading.
+            self._supervisor = Supervisor("ThreadedBatchPredictor")
             for _ in range(self._numThreads):
-                nextInQueue = CrashQueue(maxsize=10000)
-                nextOutQueue = CrashQueue(maxsize=10000)
+                nextInQueue = newQueue(maxsize=10000)
+                nextOutQueue = newQueue()
                 self._inQueues.append(nextInQueue)
                 self._outQueues.append(nextOutQueue)
-                nextBatcher = multiprocessing.Process(
-                    target=_batcherThread,
-                    args=(self._modelFname, self._batchSize, nextInQueue,
-                          nextOutQueue, self._produceProfiles, self._quiet, self._sem),
-                    daemon=True)
-                nextBatcher.start()
-                self._batchers.append(nextBatcher)
+                self._supervisor.addProcess(
+                    _batcherThread,
+                    (self._modelFname, self._batchSize, nextInQueue,
+                     nextOutQueue, self._produceProfiles, self._quiet))
+            try:
+                self._supervisor.start()
+            except BaseException:
+                # E.g. fork failing with ENOMEM partway through: don't leave half the
+                # batchers running, and leave the object able to start() again.
+                self._supervisor.terminate()
+                self._supervisor = None
+                raise
             self._inFlight = 0
             self._inQueueIdx = 0
             self.running = True
@@ -1393,42 +1404,48 @@ class ThreadedBatchPredictor:
     def __del__(self):
         """General cleanup - kill the child process when this object leaves scope."""
         if self.running:
-            self.stop()
+            try:
+                self.stop()
+            except Exception:  # pylint: disable=broad-exception-caught
+                # If the interpreter is shutting down, don't bother
+                # raising an exception.
+                if sys is not None and not sys.is_finalizing():
+                    raise
 
     def stop(self) -> None:
-        """Shut down the processor thread.
+        """Shut down the batcher processes.
+
+        Any predictions that haven't been retrieved are discarded. This never raises
+        because of a dead batcher: you'll have heard about that from whichever method
+        you were calling when it died.
 
         :raise ValueError: If you try to stop a predictor that hasn't started any batchers.
         """
-        if self.running:
+        if not self.running:
             if logUtils is not None:  # logUtils may be None if stop() is called from __del__.
-                logUtils.debug("Shutting down threaded batcher.")
-            if self._batchers is None:
-                raise ValueError("Attempting to shut down a running ThreadedBatchPredictor"
-                                 "When its _batchers is None.")
-            for i in range(self._numThreads):
-                self._inQueues[i].put("shutdown")
-                self._inQueues[i].close()
-                self._batchers[i].join(5)  # Wait 5 seconds.
-                if self._batchers[i].exitcode is None:
-                    # The process failed to die. Kill it more forcefully.
-                    self._batchers[i].terminate()
-                self._batchers[i].join(5)  # Wait 5 seconds.
-                self._batchers[i].close()
-                self._outQueues[i].close()
-            del self._inQueues
-            del self._batchers
-            del self._outQueues
-            # Explicitly set None so that start won't panic.
-            self._batchers = None
+                logUtils.warning("Attempting to stop a batcher that is already stopped.")
+            return
+        if logUtils is not None:
+            logUtils.debug("Shutting down threaded batcher.")
+        sup = self._supervisor
+        if sup is None:
+            raise ValueError("Attempting to shut down a running ThreadedBatchPredictor"
+                             "When its supervisor is None.")
+        # Unretrieved results are discarded anyway,
+        # so there's nothing to wait for: terminate the batchers right away. The
+        # finally leaves the object stopped and restartable even if this is interrupted.
+        try:
+            sup.terminate()
+        finally:
+            self._inQueues = []
+            self._outQueues = []
+            self._supervisor = None
             self.running = False
-        elif logUtils is not None:
-            logUtils.warning("Attempting to stop a batcher that is already stopped.")
 
     def clear(self) -> None:
         """Reset the batcher, emptying any queues and reloading the model.
 
-        This also starts the batcher.
+        This also starts the batcher. Use it to recover after a batcher has died.
         """
         logUtils.info(f"Clearing threaded batcher. Canceling {self._inFlight} predictions.")
         if self.running:
@@ -1445,10 +1462,10 @@ class ThreadedBatchPredictor:
         if not self.running:
             logUtils.warning("Submitted a query when the batcher is stopped. Starting.")
             self.start()
+        assert self._supervisor is not None
         q = self._inQueues[self._inQueueIdx]
         query = (sequence, label)
-        self._sem.acquire(block=True, timeout=6)
-        q.put(query)
+        self._supervisor.put(q, query)
         self._outQueueOrder.appendleft(self._inQueueIdx)
         # Assign work in a round-robin fashion.
         self._inQueueIdx = (self._inQueueIdx + 1) % self._numThreads
@@ -1470,10 +1487,18 @@ class ThreadedBatchPredictor:
         If output is ready, then calling ``getOutput()`` will give a result immediately.
 
         :return: ``True`` if the batcher is sitting on results, and ``False`` otherwise.
+        :raise ChildProcessError: If a batcher died.
         """
+        # Loops like makePredictions' call this
+        # after every submit and only call getOutput() once it says True, so this is
+        # where a dead batcher has to be noticed. The check is rate-limited.
+        # The supervisor, not the queue, knows whether output is waiting: its reader
+        # thread takes results out of the queue as soon as they arrive.
+        if self._supervisor is not None:
+            self._supervisor.check()
         if self._inFlight:
             outIdx = self._outQueueOrder[-1]
-            return not self._outQueues[outIdx].empty()
+            return not self._supervisor.empty(self._outQueues[outIdx])
         return False
 
     def empty(self) -> bool:
@@ -1499,13 +1524,13 @@ class ThreadedBatchPredictor:
         assert not self._produceProfiles, "Cannot getOutput() on a batcher that is set " \
             "to produce profiles. Use getOutputProfile() instead."
         nextQueueIdx = self._outQueueOrder.pop()
-        if self._outQueues[nextQueueIdx].empty():
+        if self._supervisor.empty(self._outQueues[nextQueueIdx]):
             if self._inFlight:
                 # There are inputs that have not been processed. Run the batch.
-                self._inQueues[nextQueueIdx].put("finishBatch")
+                self._supervisor.put(self._inQueues[nextQueueIdx], "finishBatch")
             else:
                 raise queue.Empty("The batcher is empty; cannot getOutput().")
-        ret = self._outQueues[nextQueueIdx].get()
+        ret = self._supervisor.get(self._outQueues[nextQueueIdx])
         self._inFlight -= 1
         return ret
 
@@ -1522,27 +1547,28 @@ class ThreadedBatchPredictor:
         assert self._produceProfiles, "Cannot getOutputProfile unless the batcher was " \
             "configured with produceProfiles=True."
         nextQueueIdx = self._outQueueOrder.pop()
-        if self._outQueues[nextQueueIdx].empty():
+        if self._supervisor.empty(self._outQueues[nextQueueIdx]):
             if self._inFlight:
                 # There are inputs that have not been processed. Run the batch.
-                self._inQueues[nextQueueIdx].put("finishBatch")
+                self._supervisor.put(self._inQueues[nextQueueIdx], "finishBatch")
             else:
                 raise queue.Empty("The batcher is empty; cannot getOutputProfile().")
-        ret = self._outQueues[nextQueueIdx].get()
+        ret = self._supervisor.get(self._outQueues[nextQueueIdx])
         self._inFlight -= 1
         return ret
 
 
-# pylint: disable=too-many-branches
-def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
-                   outQueue: CrashQueue, produceProfiles: bool, quiet: bool,
-                   sem: multiprocessing.synchronize.Semaphore) -> None:
+def _batcherThread(modelFname: str, batchSize: int, inQueue: multiprocessing.queues.Queue,
+                   outQueue: multiprocessing.queues.Queue, produceProfiles: bool,
+                   quiet: bool) -> None:
     """Run batches from the ``ThreadedBatchPredictor`` in this separate thread.
 
     If produceProfiles is True, then this will emit results from getOutputProfile().
     Otherwise, it will emit results from getOutput().
     Since this thread will put outputs into the queue before the user has asked,
     we need to know a priori whether we should produce profiles.
+
+    This runs until the parent terminates it.
 
     .. note::
         Sets :py:data:`bpreveal.internal.constants.GLOBAL_TENSORFLOW_LOADED`.
@@ -1574,9 +1600,8 @@ def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
                 # run a partial batch.
                 # Nope, go ahead and give the batcher a spin while we wait.
                 batcher.runBatch(maxSamples=batchSize)
-                while not outQueue.full() and batcher.outputReady():
+                while batcher.outputReady():
                     outQueue.put(getOutput())
-                    sem.release()
                     predsInFlight -= 1
             continue
         numWaits = 0
@@ -1587,26 +1612,12 @@ def _batcherThread(modelFname: str, batchSize: int, inQueue: CrashQueue,
                 else:
                     batcher.submitOHE(sequence, label)
                 predsInFlight += 1
-                # If there's an answer and the out queue can handle it, go ahead
-                # and send it.
-                while not outQueue.full() and batcher.outputReady():
+                # If there's an answer, go ahead and send it.
+                while batcher.outputReady():
                     outQueue.put(getOutput())
-                    sem.release()
-                    predsInFlight -= 1
-                if sem.get_value() == 0 and predsInFlight > batchSize:
-                    # We are in a deadlock condition. Hurry up and post some output!
-                    logUtils.debug(f"Found a locked semaphore, {predsInFlight=}.")
-                    outQueue.put(getOutput())
-                    sem.release()
                     predsInFlight -= 1
             case "finishBatch":
                 while predsInFlight:
                     outQueue.put(getOutput())
-                    sem.release()
                     predsInFlight -= 1
-            case "shutdown":
-                # End the thread.
-                logUtils.debug("Shutdown signal received.")
-                return
-# pylint: enable=too-many-branches
 # Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.  # noqa

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """A script to take the predictions hdf5 file and turn it into a bigwig."""
 import argparse
+import concurrent.futures
 import multiprocessing
 from bpreveal.internal.constants import PRED_T
+from bpreveal.internal.supervisor import watchParent
 import tqdm
 import h5py
 import pyBigWig
@@ -217,9 +219,26 @@ def writeBigWig(inH5Fname: str, outFname: str, headID: int, taskID: int, mode: s
     logUtils.info("Extracted list of regions to process.")
     logUtils.info("Beginning to extract profile data.")
 
-    with multiprocessing.Pool(numThreads) as p:
+    # If a worker is killed (out of memory, segfault), the executor raises
+    # BrokenProcessPool. watchParent makes the workers exit if this process is
+    # killed.
+    childrenBefore = set(multiprocessing.active_children())
+    executor = concurrent.futures.ProcessPoolExecutor(
+        numThreads, mp_context=multiprocessing.get_context("fork"), initializer=watchParent)
+    try:
         # Get the insert list for each chromosome in a subprocess.
-        chromInsertLists = p.map(getChromInserts, chromRegionLists)
+        chromInsertLists = list(executor.map(getChromInserts, chromRegionLists))
+    except BaseException:
+        # Stop now. cancel_futures only drops chromosomes that haven't started, and
+        # interpreter exit would wait for the running ones. Python 3.12 has no public
+        # way to kill an executor's workers, so terminate the children that appeared
+        # since it was made.
+        # TODO: Once we upgrade to Python 3.14, switch to terminate_workers.
+        for proc in set(multiprocessing.active_children()) - childrenBefore:
+            proc.terminate()
+        executor.shutdown(wait=False, cancel_futures=True)
+        raise
+    executor.shutdown()
     logUtils.info("Insert lists calculated. Writing bigwig.")
     pbar = None
     if verbose:

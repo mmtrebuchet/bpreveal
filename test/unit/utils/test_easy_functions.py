@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Shape and correctness contracts for ``utils.easyPredict`` and ``utils.easyInterpretFlat``.
 
-Made with an AI tool (Claude Code).
+Made with an AI tool (Claude Code). Last edited with Claude Code (claude-opus-5-5) on
+2026-12-07, for the multiprocessing patches.
 
 These are the two functions notebooks reach for when they want predictions or contribution
 scores without setting up a config file and a CLI run, and their return *shape* is indexed
@@ -71,10 +72,10 @@ _PADDING = (_INPUT_LENGTH - _OUTPUT_LENGTH) // 2
 _OVERLAP_EXTRA = 500      # tiling case where two output windows overlap by 500 bp
 _NUM_SHUFFLES = 20
 
-# The whole worker takes ~35 s on a GPU. The ceiling is here so a hang (a deadlocked batcher,
-# a child that never starts, a batcher that died of an OOM and left the saver waiting on a
-# sentinel that will never come) fails the suite in a couple of minutes instead of stalling
-# it for the CrashQueue's 600 s timeout.
+# The whole worker takes ~35 s on a GPU. A child that dies makes the worker raise within a
+# second or so (bpreveal.internal.supervisor), but a child that is alive and stuck (a
+# deadlocked batcher) would hang it forever. The ceiling turns that into a failure after a
+# few minutes.
 _TIMEOUT_SECONDS = 300
 
 
@@ -127,17 +128,8 @@ def _runEasyFunctions(outFname: str, resultQueue: multiprocessing.Queue) -> None
     "safe pattern" for mixing the two styles, so running in this order is itself a test of it.
     """
     try:
-        # HACK - remove once the start-method bug is fixed; see
-        # TestInterpretRunnerStartMethod below.
-        # A process started with "spawn" also *defaults* to spawn for the children it
-        # starts, and InterpRunner hands its batcher processes a locally-defined metric
-        # closure, which cannot be pickled. easyInterpretFlat therefore only works when the
-        # default start method is fork - as it is in ordinary use. Forcing it back here is
-        # safe (this worker is a fresh interpreter with no tensorflow loaded, which is
-        # exactly what the interpretation pipeline wants to fork from), but it is papering
-        # over a library bug: BPReveal should pick a fork context for its own children
-        # rather than inheriting whatever the caller's default happens to be.
-        multiprocessing.set_start_method("fork", force=True)
+        # This worker was spawned, so its default start method is spawn. BPReveal forks its
+        # own children regardless (TestInterpretRunnerStartMethod checks that separately).
         from bpreveal import utils     # noqa: PLC0415  # keep TF out of the parent
         results = {}
         longSeqs, descriptions = _abf1Windows(3, _OUTPUT_LENGTH + _OVERLAP_EXTRA)
@@ -204,10 +196,10 @@ def _runEasyFunctions(outFname: str, resultQueue: multiprocessing.Queue) -> None
         resultQueue.put(("fail", f"{e}\n{traceback.format_exc()}"))
 
 
-# Probe program for the start-method bug below. Run as its own process (not a
-# multiprocessing.Process) in a new session, so that when the interpretation pipeline hangs
-# instead of erroring, the whole process group - including the batcher children that are
-# left sleeping on their queues - can be killed. It prints PROBE_OK on success.
+# Probe program for TestInterpretRunnerStartMethod below. Run as its own process (not a
+# multiprocessing.Process) in a new session, so that if the interpretation pipeline hangs
+# instead of erroring, the whole process group - including any batcher children left
+# sleeping on their queues - can be killed. It prints PROBE_OK on success.
 _SPAWN_PROBE = '''
 import multiprocessing
 import sys
@@ -229,37 +221,29 @@ print("PROBE_OK")
 
 
 class TestInterpretRunnerStartMethod(unittest.TestCase):
-    """Known bug: the interpretation pipeline only works under a fork start method.
+    """The interpretation pipeline works when the caller's default start method is spawn.
 
-    ``InterpRunner`` builds its batcher processes with a bare ``multiprocessing.Process``,
-    so they inherit whatever start method the calling process defaults to. The metric it
-    hands them is a closure (``interpretFlat.profileMetric.<locals>.metric``), which is not
-    picklable, so under a spawn default the run dies at startup with::
+    The metric ``InterpRunner`` hands its batcher processes is a closure
+    (``interpretFlat.profileMetric.<locals>.metric``), which can't be pickled, so those
+    processes must be forked. ``bpreveal.internal.supervisor`` always forks BPReveal's
+    children, whatever the caller's default. This matters for any caller whose process was
+    itself spawned: a test worker like the one in this module, a Jupyter kernel configured
+    for spawn, or code that calls ``multiprocessing.set_start_method("spawn")`` for some
+    other library's sake.
+
+    If the children ever inherit a spawn default, the run dies at startup with::
 
         AttributeError: Can't get local object 'profileMetric.<locals>.metric'
 
-    In ordinary use the default on Linux is fork and nobody notices, but any caller whose
-    process was itself spawned - a test worker like the one in this module, a Jupyter kernel
-    configured for spawn, or code running under ``multiprocessing.set_start_method("spawn")``
-    for some other library's benefit - hits it. BPReveal should choose a fork context for
-    its own children (or make the metrics picklable) rather than inheriting the ambient
-    default.
-
-    The failure mode is not always the clean AttributeError: depending on which child loses
-    the race, the run can instead **hang** with its batcher processes asleep on their
-    queues. That is why the probe runs as a separate session whose whole process group gets
-    killed on timeout - a plain ``Process.terminate()`` would leave those grandchildren
-    behind to sit on the GPU.
-
-    Marked ``expectedFailure`` until this is fixed. When it is fixed, this test starts
-    reporting an *unexpected success*: at that point drop the decorator and delete the
-    ``set_start_method("fork", force=True)`` hack in ``_runEasyFunctions`` above.
+    or, depending on which child loses the race, hangs with its batcher processes asleep on
+    their queues. That is why the probe runs as a separate session whose whole process
+    group gets killed on timeout: a plain ``Process.terminate()`` would leave those
+    grandchildren behind to sit on the GPU.
     """
 
     # A working run of the probe takes ~15 s (spawn + tensorflow import + one SHAP call).
     _PROBE_TIMEOUT = 240
 
-    @unittest.expectedFailure
     def test_interpretation_works_under_a_spawn_default(self):
         """easyInterpretFlat should work regardless of the caller's default start method."""
         chrom, start, end = _abf1Coordinates()

@@ -106,7 +106,8 @@ API
 import argparse
 import json
 import typing
-from multiprocessing import Process
+import multiprocessing
+import multiprocessing.queues
 import sys
 from numpy._typing import NDArray
 import pyBigWig
@@ -114,7 +115,7 @@ import numpy as np
 import scipy.stats
 import scipy.spatial.distance
 from bpreveal import logUtils
-from bpreveal.internal.crashQueue import CrashQueue
+from bpreveal.internal.supervisor import Supervisor, newQueue
 
 
 class Region:
@@ -139,7 +140,8 @@ class MetricsCalculator:
     """
 
     def __init__(self, referenceBwFname: str, predictedBwFname: str, applyAbs: bool,
-                 inQueue: CrashQueue, outQueue: CrashQueue, tid: int):
+                 inQueue: multiprocessing.queues.Queue,
+                 outQueue: multiprocessing.queues.Queue, tid: int):
         self.referenceBw = pyBigWig.open(referenceBwFname, "r")
         self.predictedBw = pyBigWig.open(predictedBwFname, "r")
         self.applyAbs = applyAbs
@@ -206,7 +208,8 @@ class MetricsCalculator:
 
 
 def calculatorThread(referenceBwFname: str, predictedBwFname: str, applyAbs: bool,
-                     inQueue: CrashQueue, outQueue: CrashQueue, tid: int) -> None:
+                     inQueue: multiprocessing.queues.Queue,
+                     outQueue: multiprocessing.queues.Queue, tid: int) -> None:
     """Just spawns a MetricsCalculator and runs it.
 
     :param referenceBwFname: The file name of the reference bigwig.
@@ -221,8 +224,8 @@ def calculatorThread(referenceBwFname: str, predictedBwFname: str, applyAbs: boo
     calc.run()
 
 
-def regionGenThread(regionsFname: str, regionQueue: CrashQueue,
-                    numThreads: int, numberQueue: CrashQueue) -> None:
+def regionGenThread(regionsFname: str, regionQueue: multiprocessing.queues.Queue,
+                    numThreads: int, numberQueue: multiprocessing.queues.Queue) -> None:
     """A thread to generate regions and stuff them in the regionQueue.
 
     :param regionsFname: The bed file to read in.
@@ -280,9 +283,9 @@ def percentileStats(name: str, vector: np.ndarray, jsonDict: dict,
         outputFp.write(f"{name:10s}{quantileStr}\t{vector.shape[0]:d}\n")
 
 
-def receiveThread(numRegions: int, outputQueue: CrashQueue,
+def receiveThread(numRegions: int, outputQueue: multiprocessing.queues.Queue,
                   skipZeroes: bool, jsonOutput: bool, jsonDict: dict,
-                  outputFile: str | None) -> None:
+                  outputFile: str | None, supervisor: Supervisor) -> None:
     """Listen to the output from the calculator threads and process it.
 
     :param numRegions: How many total regions will be calculated?
@@ -299,6 +302,8 @@ def receiveThread(numRegions: int, outputQueue: CrashQueue,
         your json file, like the names of the files that were processed.
     :param outputFile: The name of the file where the output should be saved.
         If this is ``None``, then write to stdout.
+    :param supervisor: The :py:class:`~bpreveal.internal.supervisor.Supervisor` that owns
+        the calculator processes.
     """
     mnlls = np.zeros((numRegions,))
     jsds = np.zeros((numRegions,))
@@ -308,7 +313,7 @@ def receiveThread(numRegions: int, outputQueue: CrashQueue,
     predictedCounts = np.zeros((numRegions,))
     pbar = logUtils.wrapTqdm(range(numRegions), logUtils.INFO)
     for _ in pbar:
-        ret = outputQueue.get()
+        ret = supervisor.get(outputQueue)
         (regionID, mnllVal, jsd, pearsonr, spearmanr, referenceCount, predictedCount) = ret
         mnlls[regionID] = mnllVal
         jsds[regionID] = jsd
@@ -362,7 +367,10 @@ def receiveThread(numRegions: int, outputQueue: CrashQueue,
 
     if jsonOutput:
         outputFp.write(json.dumps(jsonDict, indent=4))
-    outputFp.close()
+    if outputFile is None:
+        outputFp.flush()
+    else:
+        outputFp.close()
 
 
 def runMetrics(reference: str, predicted: str, regions: str, threads: int, applyAbs: bool,
@@ -382,36 +390,27 @@ def runMetrics(reference: str, predicted: str, regions: str, threads: int, apply
         be saved to.
 
     Doesn't return anything, but will print to stdout.
+
+    :raise ChildProcessError: If the region reader, a calculator, or the writer process
+        exits abnormally. The others are terminated first.
     """
-    regionQueue = CrashQueue()
-    resultQueue = CrashQueue()
-    numberQueue = CrashQueue()
-    regionThread = Process(target=regionGenThread,
-                           args=(regions, regionQueue, threads, numberQueue),
-                           daemon=True)
-    processorThreads = []
-    for i in range(threads):
-        logUtils.debug(f"Creating thread {i}")
-        newThread = Process(target=calculatorThread,
-                            args=(reference, predicted, applyAbs, regionQueue, resultQueue, i),
-                            daemon=True)
-        processorThreads.append(newThread)
-        newThread.start()
-    regionThread.start()
-    # Since the number of regions is not known before starting up the regions thread, I have to
-    # start the regions thread and then get a message telling me how many regions there are.
-    # Clunky, but avoids re-reading the bed file.
-    numRegions = numberQueue.get()
-
-    writerThread = Process(
-        target=receiveThread,
-        args=(numRegions, resultQueue, skipZeroes, jsonOutput,
-              {"reference": reference, "predicted": predicted, "regions": regions},
-              outputFile),
-        daemon=True)
-
-    writerThread.start()
-    writerThread.join()
+    regionQueue = newQueue()
+    resultQueue = newQueue()
+    numberQueue = newQueue()
+    with Supervisor("metrics") as sup:
+        for i in range(threads):
+            logUtils.debug(f"Creating thread {i}")
+            sup.addProcess(calculatorThread,
+                           (reference, predicted, applyAbs, regionQueue, resultQueue, i))
+        sup.addProcess(regionGenThread, (regions, regionQueue, threads, numberQueue))
+        sup.start()
+        # Since the number of regions is not known before starting up the regions thread,
+        # I have to start the regions thread and then get a message telling me how many
+        # regions there are. Clunky, but avoids re-reading the bed file.
+        numRegions = sup.get(numberQueue)
+        receiveThread(numRegions, resultQueue, skipZeroes, jsonOutput,
+                      {"reference": reference, "predicted": predicted, "regions": regions},
+                      outputFile, supervisor=sup)
 
 
 def getParser() -> argparse.ArgumentParser:

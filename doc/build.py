@@ -42,7 +42,7 @@ filesApi = ["bedUtils.py", "callbacks.py", "colors.py", "gaOptimize.py",
 
 filesInternalApi = ["disableTensorflowLogging.py", "constants.py", "crashQueue.py",
                     "files.py", "interpreter.py", "interpretUtils.py", "predictUtils.py",
-                    "plotUtils.py"]
+                    "plotUtils.py", "supervisor.py"]
 
 filesToolsMinor = ["lossWeights.py", "revcompTools.py", "shiftBigwigs.py",
                    "tileGenome.py", "bestMotifsOnly.py", "shiftPisa.py",

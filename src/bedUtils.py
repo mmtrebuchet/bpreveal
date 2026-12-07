@@ -1,6 +1,7 @@
 """Some utilities for dealing with bed files."""
 from typing import Literal, Any
 import multiprocessing
+import multiprocessing.queues
 from collections import deque
 import os
 import pybedtools
@@ -10,7 +11,7 @@ import pyBigWig
 from bpreveal import logUtils
 from bpreveal.logUtils import wrapTqdm
 from bpreveal.internal import constants
-from bpreveal.internal.crashQueue import CrashQueue
+from bpreveal.internal.supervisor import Supervisor, newQueue
 
 
 def makeWhitelistSegments(genome: pysam.FastaFile,
@@ -235,8 +236,8 @@ def resize(interval: pybedtools.Interval, mode: str, width: int,
 
 
 def _metapeakThread(bwFname: str,
-                    inQueue: CrashQueue,
-                    outQueue: CrashQueue) -> None:
+                    inQueue: multiprocessing.queues.Queue,
+                    outQueue: multiprocessing.queues.Queue) -> None:
     bigwigFp = pyBigWig.open(bwFname)
     totalProfile = None
     numQueries = 0
@@ -272,11 +273,12 @@ def metapeak(intervals: pybedtools.BedTool,
     being added to the metapeak.
 
     The parallel implementation is memory-efficient and can easily scale to metapeaks
-    with millions of underlying regions. However, this means that interrupting the
-    calculation can leave the program in a really ugly state. I recommend checking
-    your inputs before you call this.
+    with millions of underlying regions.
 
     NaN entries in the bigwig are treated as zero.
+
+    :raise ChildProcessError: If a worker process exits abnormally (for example, an
+        unreadable region in the bigwig).
     """
     # I don't usually do error checking, but getting a crash in this function
     # could leave the interpreter in a tizzy, and it will likely be used
@@ -292,24 +294,20 @@ def metapeak(intervals: pybedtools.BedTool,
     # Okay, sanity checks passed. Time to actually run the calculation.
     if numThreads is None:
         numThreads = len(os.sched_getaffinity(0))
-    pids = []
-    inQueue = CrashQueue()
-    outQueue = CrashQueue()
-    for i in range(numThreads):
-        pids.append(multiprocessing.Process(
-            target=_metapeakThread,
-            args=(bigwigFname, inQueue, outQueue),
-            daemon=True))
-        pids[i].start()
-    for interval in intervalList:
-        inQueue.put((interval.chrom, interval.start, interval.end, interval.strand))
-    for _ in range(numThreads):
-        inQueue.put(None)  # We're done, send the termination signal.
-    rets = []
-    for _ in range(numThreads):
-        rets.append(outQueue.get())
-    for i in range(numThreads):
-        pids[i].join()
+    inQueue = newQueue()
+    outQueue = newQueue()
+    with Supervisor("metapeak") as sup:
+        for _ in range(numThreads):
+            sup.addProcess(_metapeakThread, (bigwigFname, inQueue, outQueue))
+        sup.start()
+        for interval in intervalList:
+            sup.put(inQueue, (interval.chrom, interval.start, interval.end, interval.strand))
+        for _ in range(numThreads):
+            sup.put(inQueue, None)  # We're done, send the termination signal.
+        rets = []
+        for _ in range(numThreads):
+            rets.append(sup.get(outQueue))
+        sup.join()
     totalProfile = rets[0][0]
     totalCounts = rets[0][1]
     for p, c in rets[1:]:
@@ -374,22 +372,37 @@ class ParallelCounter:
 
     :param bigwigNames: The name of the bigwig files to read from
     :param numThreads: How many parallel workers should be used?
+
+    If a worker process dies, the next call to :py:meth:`addQuery`,
+    :py:meth:`getResult`, or :py:meth:`done` raises
+    :py:class:`ChildProcessError` (within about a second, if it is waiting). The workers
+    are terminated if the counter is garbage collected without :py:meth:`done` being
+    called.
     """
 
     def __init__(self, bigwigNames: list[str], numThreads: int):
         self.bigwigNames = bigwigNames
         self.numThreads = numThreads
-        self.inQueue = CrashQueue()
-        self.outQueue = CrashQueue()
+        self.inQueue = newQueue()
+        self.outQueue = newQueue()
         self.inFlight = 0
         self.outDeque = deque()
         self.numInDeque = 0
-        self.threads = [multiprocessing.Process(
-            target=_counterThread,
-            args=(bigwigNames, self.inQueue, self.outQueue))
+        self._supervisor = Supervisor("ParallelCounter")
+        self.threads = [
+            self._supervisor.addProcess(_counterThread,
+                                        (bigwigNames, self.inQueue, self.outQueue))
             for _ in range(numThreads)]
-        for t in self.threads:
-            t.start()
+        self._supervisor.start()
+
+    def __del__(self) -> None:
+        """Terminate the workers if :py:meth:`done` was never called."""
+        sup = getattr(self, "_supervisor", None)
+        if sup is not None and sup.liveChildren():
+            try:
+                sup.terminate()
+            except Exception:  # pylint: disable=broad-exception-caught
+                pass  # Never raise from __del__ (e.g., at interpreter shutdown).
 
     def addQuery(self, query: tuple[str, int, int], idx: Any) -> None:
         """Add a region (chrom, start, end) to the task list.
@@ -397,19 +410,19 @@ class ParallelCounter:
         :param query: A tuple of (chromosome, start, end) giving the region to look at.
         :param idx: An index that will be returned with the results.
         """
-        self.inQueue.put(query + (idx,))
+        self._supervisor.put(self.inQueue, query + (idx,))
         self.inFlight += 1
-        while not self.outQueue.empty():
-            self.outDeque.appendleft(self.outQueue.get())
+        # Ask the supervisor: its reader thread takes results out of outQueue on arrival.
+        while not self._supervisor.empty(self.outQueue):
+            self.outDeque.appendleft(self._supervisor.get(self.outQueue))
             self.numInDeque += 1
             self.inFlight -= 1
 
     def done(self) -> None:
         """Wrap up the show - close the child threads."""
         for _ in range(self.numThreads):
-            self.inQueue.put(None)
-        for t in self.threads:
-            t.join()
+            self._supervisor.put(self.inQueue, None)
+        self._supervisor.join()
 
     def getResult(self) -> tuple[float, int]:
         """Get the next result.
@@ -421,15 +434,15 @@ class ParallelCounter:
         values.
         """
         if self.inFlight and self.numInDeque == 0:
-            self.outDeque.appendleft(self.outQueue.get())
+            self.outDeque.appendleft(self._supervisor.get(self.outQueue))
             self.numInDeque += 1
             self.inFlight -= 1
         self.numInDeque -= 1
         return self.outDeque.pop()
 
 
-def _counterThread(bigwigFnames: list[str], inQueue: CrashQueue,
-                   outQueue: CrashQueue) -> None:
+def _counterThread(bigwigFnames: list[str], inQueue: multiprocessing.queues.Queue,
+                   outQueue: multiprocessing.queues.Queue) -> None:
     """Thread to sum up regions of the bigwigs.
 
     :param bigwigFnames: A list of file names to open.
@@ -461,24 +474,14 @@ def _counterThread(bigwigFnames: list[str], inQueue: CrashQueue,
 
     """
     bwFiles = [pyBigWig.open(fname) for fname in bigwigFnames]
-    # outDeque = deque()
-    # inDeque = 0
     while True:
         query = inQueue.get()
         match query:
             case (chrom, start, end, idx):
                 r = getCounts(pybedtools.Interval(chrom, start, end), bwFiles)
                 outQueue.put((r, idx))
-                # outDeque.appendleft((r, idx))
-                # inDeque += 1
-                # while outQueue.empty() and inDeque > 0:
-                #     outQueue.put(outDeque.pop())
-                #     inDeque -= 1
             case None:
                 break
-    # while inDeque:
-    #     outQueue.put(outDeque.pop())
-    #     inDeque -= 1
     for bwFp in bwFiles:
         bwFp.close()
 

@@ -11,6 +11,7 @@ Here's what you do.
 from typing import Any
 from collections.abc import Iterator, Iterable, Callable
 import multiprocessing
+import multiprocessing.queues
 import ctypes
 import pysam
 import numpy as np
@@ -23,7 +24,7 @@ from bpreveal import ushuffle
 from bpreveal.internal.constants import IMPORTANCE_AR_T, NUM_BASES, ONEHOT_T, ONEHOT_AR_T, \
     IMPORTANCE_T, H5_CHUNK_SIZE, MODEL_ONEHOT_T, PRED_AR_T, PRED_T
 import bpreveal.internal.files as bprfiles
-from bpreveal.internal.crashQueue import CrashQueue
+from bpreveal.internal.supervisor import Supervisor, newQueue
 
 
 class Query:
@@ -299,47 +300,37 @@ class InterpRunner:
         self._inQueues = []
         self._outQueues = []
         for _ in range(len(metrics)):
-            self._inQueues.append(CrashQueue(maxsize=100))
-            self._outQueues.append(CrashQueue(maxsize=100))
-        self._genThread = multiprocessing.Process(
-            target=_generatorThread,
-            args=(self._inQueues, generator, numThreads // len(metrics)),
-            daemon=True)
-        self._batchers = []
-        self._saverThreads = []
+            self._inQueues.append(newQueue(maxsize=100))
+            self._outQueues.append(newQueue(maxsize=100))
+        self._supervisor = Supervisor("interpretation")
+        self._supervisor.addProcess(
+            _generatorThread, (self._inQueues, generator, numThreads // len(metrics)))
         for i in range(numThreads):
             metricIdx = i % len(metrics)
             batcherArgs = (modelFname, batchSize, self._inQueues[metricIdx],
                            self._outQueues[metricIdx], metrics[metricIdx],
                            numShuffles, kmerSize, memFrac, backend, useHypotheticalContribs,
                            shuffler)
-            self._batchers.append(multiprocessing.Process(target=_generalBatcherThread,
-                                                          args=batcherArgs, daemon=True))
+            self._supervisor.addProcess(_generalBatcherThread, batcherArgs)
         for i in range(len(metrics)):
             saverArgs = (self._outQueues[i], savers[i], numThreads // len(metrics))
-            self._saverThreads.append(multiprocessing.Process(target=_saverThread,
-                                                              args=saverArgs,
-                                                              daemon=True))
+            self._supervisor.addProcess(_saverThread, saverArgs)
 
     def run(self) -> None:
-        """Start up the threads and waits for them to finish."""
+        """Start up the processes and wait for them to finish.
+
+        :raise ChildProcessError: If any part of the pipeline fails.
+            If this happens, parentFinish() will **not** be called.
+        """
         logUtils.info("Beginning flat run.")
-        self._genThread.start()
-        logUtils.debug("Started generator.")
-        for b in self._batchers:
-            b.start()
-        logUtils.debug("Started batchers. Starting savers.")
-        for s in self._saverThreads:
-            s.start()
-        logUtils.info("All processes started. Beginning main loop.")
-        self._genThread.join()
-        logUtils.debug("Generator joined.")
-        for b in self._batchers:
-            b.join()
-        logUtils.debug("Batchers joined.")
-        for s in self._saverThreads:
-            s.join()
-        logUtils.debug("Savers joined.")
+        # Leaving the with block, normally or by an exception (including Ctrl-C),
+        # guarantees that no child process is still running.
+        with self._supervisor:
+            self._supervisor.start()
+            logUtils.info("All processes started. Beginning main loop.")
+            # Wakes up the instant any child exits; raises if one failed.
+            self._supervisor.join()
+        logUtils.debug("All interpretation processes finished.")
         for s in self._savers:
             s.parentFinish()
         logUtils.info("Savers complete. Done.")
@@ -1069,8 +1060,8 @@ class PisaBedGenerator(Generator):
         self.genome.close()
 
 
-def _generalBatcherThread(modelName: str, batchSize: int, inQueue: CrashQueue,
-                          outQueue: CrashQueue, metric: Callable,
+def _generalBatcherThread(modelName: str, batchSize: int, inQueue: multiprocessing.queues.Queue,
+                          outQueue: multiprocessing.queues.Queue, metric: Callable,
                           numShuffles: int, kmerSize: int, memFrac: float,
                           backend: str,
                           useHypotheticalContribs: bool | None = None,
@@ -1101,7 +1092,7 @@ def _generalBatcherThread(modelName: str, batchSize: int, inQueue: CrashQueue,
     logUtils.debug("Batcher thread finished.")
 
 
-def _generatorThread(inQueues: list[CrashQueue], generator: Generator,
+def _generatorThread(inQueues: list[multiprocessing.queues.Queue], generator: Generator,
                      numBatchers: int) -> None:
     """The thread that spins up the generator and emits queries.
 
@@ -1126,7 +1117,7 @@ def _generatorThread(inQueues: list[CrashQueue], generator: Generator,
     logUtils.debug("Generator thread finished.")
 
 
-def _saverThread(outQueue: CrashQueue, saver: Saver,
+def _saverThread(outQueue: multiprocessing.queues.Queue, saver: Saver,
                  numBatchers: int) -> None:
     """The thread that spins up the saver."""
     logUtils.debug("Saver thread started.")
@@ -1160,7 +1151,7 @@ class _IsmBatcher:
     :param shuffler: A function to shuffle the bases for ISM calculations.
     """
 
-    def __init__(self, modelFname: str, batchSize: int, outQueue: CrashQueue,
+    def __init__(self, modelFname: str, batchSize: int, outQueue: multiprocessing.queues.Queue,
                  metric: Callable, memFrac: float,
                  shuffleLength: int, shuffler: Callable):
         logUtils.info("Initializing batcher.")
@@ -1236,7 +1227,7 @@ class _ShapBatcher:
         combine_mult_and_diffref function, or the normal shap one?
     """
 
-    def __init__(self, modelFname: str, batchSize: int, outQueue: CrashQueue,
+    def __init__(self, modelFname: str, batchSize: int, outQueue: multiprocessing.queues.Queue,
                  metric: Callable, numShuffles: int, kmerSize: int, memFrac: float,
                  useHypotheticalContribs: bool):
         logUtils.info("Initializing batcher.")
