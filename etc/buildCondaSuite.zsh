@@ -4,7 +4,7 @@
 source ${SHELL_RC_FILE}
 conda deactivate  # In case the user forgot.
 
-PYTHON_VERSION=3.12
+PYTHON_VERSION=3.14
 
 runAndCheck() {
     currentCommand=$@
@@ -65,13 +65,13 @@ checkPackage jsonschema
 checkPackage h5py
 checkPackage tqdm
 
-runAndCheck ${CONDA_BIN} install --yes -c bioconda bedtools pybedtools pybigwig pysam
+runAndCheck ${CONDA_BIN} install --yes -c bioconda bedtools bedtools pybigwig pysam
 
-# pysam, pybigwig, and pybedtools don't have (as of 2024-02-01) Python 3.11
-# versions in the conda repositories. So install them through pip.
-checkPackage pybedtools
 checkPackage pyBigWig
 checkPackage pysam
+
+runAndCheck ${PIP_BIN} install --no-input pybedtools
+checkPackage pybedtools
 
 # Modisco-lite isn't in conda as of 2024-02-01.
 runAndCheck ${PIP_BIN} install --no-input modisco

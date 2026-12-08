@@ -14,12 +14,12 @@ SHELL=zsh
 export SHELL_RC_FILE=/home/cm2363/.zshrc
 # The location where you cloned the git repository.
 # CHANGE to reflect your directory.
-export BPREVEAL_DIR=/n/projects/cm2363/bpreveal
+export BPREVEAL_DIR=/bigscratch/bpreveal
 
 # -p if you're specifying a path, -n if you're specifying a name.
 # CHANGE the environment name to your own preference.
 export ENV_FLAG=-n
-export ENV_NAME=bpreveal-312test
+export ENV_NAME=bpreveal-314test
 
 # CHANGE this to conda if you don't have mamba installed.
 # (I recommend using mamba; it's way faster.)
