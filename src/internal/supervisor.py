@@ -236,7 +236,7 @@ class Supervisor:
         The child is a daemon, so it is also terminated if the parent exits normally
         without joining it.
         """
-        procName = f"{self.name}-{getattr(target, '__name__', 'child')}-{len(self._children)}"
+        procName = f"{self.name}-{getattr(target, "__name__", "child")}-{len(self._children)}"
         proc = _FORK.Process(target=_childMain, args=(target, tuple(args)),
                              name=procName, daemon=True)
         self._children.append(proc)
@@ -379,6 +379,10 @@ class Supervisor:
 
     def terminate(self) -> None:
         """Stop every child that is still running. Their exit codes are not judged.
+
+        :raise BaseException: If you tried to <C-c> during a grace period,
+            propagates that exception up to your application after killing
+            all the child threads.
 
         Each child gets SIGTERM, then up to :py:data:`TERMINATE_GRACE` seconds, then
         SIGKILL. This is both how a long-lived object stops its children on purpose and
@@ -540,7 +544,7 @@ def _childMain(target: Callable[..., Any], args: tuple) -> None:
                 code = 1
             _flushStdStreams()
             os._exit(code)
-    except BaseException:  # noqa: B036  Includes KeyboardInterrupt; we must not hang either way.
+    except BaseException:  # noqa: B036  pylint: disable=broad-exception-caught
         sys.stderr.write(f"Process {multiprocessing.current_process().name}:\n")
         traceback.print_exc()
         _flushStdStreams()
@@ -566,12 +570,12 @@ def watchParent() -> None:
     # leak from parent to child.
     if parent is None or getattr(me, "_bprevealWatchingParent", False):
         return
-    me._bprevealWatchingParent = True  # type: ignore[attr-defined]
+    me._bprevealWatchingParent = True  # type: ignore[attr-defined] pylint: disable=protected-access
     parentPid = parent.pid
     sentinel = parent.sentinel
 
     def watch() -> None:
-        while True:
+        while True:  # pylint: disable=consider-refactoring-into-while-condition
             if multiprocessing.connection.wait([sentinel], timeout=PARENT_POLL_INTERVAL):
                 break
             if os.getppid() != parentPid:

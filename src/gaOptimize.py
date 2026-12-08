@@ -504,7 +504,7 @@ class Organism:
 
     def mixed(self, other: "Organism",
               checkCorruptors: Callable[[list[CORRUPTOR_T]], bool]) \
-              -> "Organism" | Literal[False]:
+            -> "Organism" | Literal[False]:
         """Make a new organism by combining this one with another.
 
         :param other: Another organism that this should be mixed with.
@@ -563,7 +563,6 @@ class Organism:
             candidateIndexes = random.sample(list(range(len(corruptorPool))),
                                              len(self.corruptors))
             newCandidates = [corruptorPool[x] for x in sorted(candidateIndexes)]
-            # newCandidates = random.sample(corruptorPool, len(self.corruptors))
             if self._useLegacyLogic:
                 chosens = sorted(newCandidates)
             else:
@@ -1004,6 +1003,7 @@ def sortedCorruptors(corruptorList: list[CORRUPTOR_T]) -> list[CORRUPTOR_T]:
                      "d": 4, "r": 5,
                      "Ǎ": 99, "Č": 99, "Ǧ": 99, "Ť": 99,
                      "ř": 99}
+
     def corruptKey(corruptor: CORRUPTOR_T) -> tuple[int, int]:  # pylint: disable=missing-return-doc
         pos = corruptor[0]
         mut = corruptor[1]
@@ -1011,8 +1011,8 @@ def sortedCorruptors(corruptorList: list[CORRUPTOR_T]) -> list[CORRUPTOR_T]:
     return sorted(corruptorList, key=corruptKey)
 
 
-def joinCorruptorLists(corruptorList1: list[CORRUPTOR_T], corruptorList2:list[CORRUPTOR_T]) \
-    -> list[CORRUPTOR_T]:
+def joinCorruptorLists(corruptorList1: list[CORRUPTOR_T], corruptorList2: list[CORRUPTOR_T]) \
+        -> list[CORRUPTOR_T]:
     """Given two (valid) lists of corruptors, merge them into one.
 
     If we ignore insertions, this is equivalent to sorted(c1 + c2).
@@ -1068,7 +1068,6 @@ def joinCorruptorLists(corruptorList1: list[CORRUPTOR_T], corruptorList2:list[CO
     if readHead2 < len(corruptorList2):
         ret = ret + corruptorList2[readHead2:]
     return ret
-
 
 
 def validCorruptorList(corruptorList: list[CORRUPTOR_T]) -> bool:

@@ -351,7 +351,7 @@ def receiveThread(numRegions: int, outputQueue: multiprocessing.queues.Queue,
         reference = jsonDict["reference"]
         predicted = jsonDict["predicted"]
         regions = jsonDict["regions"]
-        outputFp.write(f"reference {reference} predicted {predicted} regions {regions}\n")  # noqa: T201
+        outputFp.write(f"reference {reference} predicted {predicted} regions {regions}\n")
     percentileStats("mnll", mnlls, jsonDict, header=w, write=w, outputFp=outputFp)
     percentileStats("jsd", jsds, jsonDict, header=False, write=w, outputFp=outputFp)
     percentileStats("pearsonr", pearsonrs, jsonDict, header=False, write=w, outputFp=outputFp)

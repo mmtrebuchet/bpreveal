@@ -15,7 +15,9 @@ Two groups:
 - ``TestReplay`` runs the deliberately misbehaving modules in ``suiteFixtures/`` through the
   hook and checks every outcome against a hand-written table: pass, fail, error, both kinds of
   skip, expected failure, unexpected success, failing subTests, setUpClass error and skip,
-  tearDownClass error, ``-k`` filtering, and a child that dies mid-module.
+  tearDownClass error, ``-k`` filtering, and a child that dies mid-module. Since 2026-12-08
+  (Claude Code, claude-opus-5-5) it also checks that under ``-b``, output from processes a test
+  forks reaches the real streams (``replayForkOutput``).
 
 Run with the rest of the suite (``python -m unittest discover -s test/unit``), or alone from
 ``test/unit`` with ``python -m unittest -v test_suite_wiring``.
@@ -23,6 +25,7 @@ Run with the rest of the suite (``python -m unittest discover -s test/unit``), o
 import fnmatch
 import os
 import re
+import sys
 import tempfile
 import unittest
 
@@ -30,6 +33,7 @@ import suiteSetup
 
 _FIXTURE = "suiteFixtures.replayOutcomes."
 _CRASH = "suiteFixtures.replayCrash."
+_FORK = "suiteFixtures.replayForkOutput."
 _HOOK_RE = re.compile(r"^load_tests = suiteSetup\.subprocessLoadTests\(", re.MULTILINE)
 
 
@@ -232,6 +236,48 @@ class TestReplay(unittest.TestCase):
         outcomes = _byId(_runModule("suiteFixtures.replayOutcomes", buffer=True).errors)
         self.assertTrue([tid for tid in outcomes if tid.startswith("tearDownClass")
                          and tid.endswith("[in subprocess]")], sorted(outcomes))
+
+    # Added 2026-12-08 with Claude Code (claude-opus-5-5).
+    def test_forked_processes_print_past_the_buffer(self) -> None:
+        """Under -b, what a forked process prints reaches the real streams, not a lost copy.
+
+        On 2026-12-08 a BPReveal batcher died during ``test_ism_backend``'s setUpClass under
+        etc/runTests.py, and its traceback was nowhere: it went into the forked copy of -b's
+        StringIO. The test process's own output must still be captured (it is in the error
+        report and not on the real streams). The module's real stdout and stderr (fds 1 and
+        2, which the module subprocess inherits) are redirected to a file here to see what
+        got past the capture.
+        """
+        with tempfile.TemporaryFile() as capture:
+            for stream in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__):
+                if stream is not None:
+                    stream.flush()
+            savedFds = (os.dup(1), os.dup(2))
+            try:
+                os.dup2(capture.fileno(), 1)
+                os.dup2(capture.fileno(), 2)
+                result = _runModule("suiteFixtures.replayForkOutput", buffer=True)
+            finally:
+                os.dup2(savedFds[0], 1)
+                os.dup2(savedFds[1], 2)
+                os.close(savedFds[0])
+                os.close(savedFds[1])
+            capture.seek(0)
+            realOutput = capture.read().decode("utf-8", errors="replace")
+        for label in ("SETUPCLASS", "TEST"):
+            for stream in ("STDOUT", "STDERR"):
+                with self.subTest(label=label, stream=stream):
+                    self.assertIn(f"MARKER-FORKED-{stream}-{label}", realOutput)
+        # The parent's own line was captured, not printed as it happened. It reaches the real
+        # stream only in the "Stderr:" block that -b prints for an errored test.
+        self.assertEqual(realOutput.count("MARKER-PARENT-SETUP"),
+                         realOutput.count("Stderr:\nMARKER-PARENT-SETUP"), realOutput)
+        errors = _byId(result.errors)
+        setupError = errors[_FORK + "ForkThenFailInSetUpClass.test_never_runs"]
+        self.assertIn("MARKER-SETUP-FAILED", setupError)
+        self.assertIn("MARKER-PARENT-SETUP", setupError)
+        self.assertEqual(set(errors), {_FORK + "ForkThenFailInSetUpClass.test_never_runs"})
+        self.assertEqual(result.failures, [])
 
 
 load_tests = suiteSetup.subprocessLoadTests(tags=set())

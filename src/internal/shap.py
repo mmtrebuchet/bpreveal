@@ -192,7 +192,9 @@ class ISMDeepExplainer:
         :return: A two-tuple. The first element is n array of the same shape as sample, with
             importance scores in it. The second is the value of the metric on the input sequence.
         """
-        referenceOutput = self.model(np.array([sample]))
+        # The metric gives one value per sequence, so the [0] slices the
+        # scalar from this batch of size 1.
+        referenceOutput = np.asarray(self.model(np.array([sample])))[0]
         batchBuffer = np.tile(sample, (self.batchSize, 1, 1)) # Use a batch size of 64.
         sumOutBuffer = np.zeros(sample.shape)
         numShufflesBuffer = np.zeros(sample.shape)
@@ -211,7 +213,7 @@ class ISMDeepExplainer:
                 batchBuffer[i][pos - Δ : pos + Δ + 1] = origSeq
                 sumOutBuffer[pos,:] += preds[i]
                 numShufflesBuffer[pos,:] += 1
-        origErrSettings = np.seterr(divide="ignore")
+        origErrSettings = np.seterr(divide="ignore", invalid="ignore")
         meanPred = sumOutBuffer / numShufflesBuffer
         oneHotted = (referenceOutput - meanPred) * sample
         np.seterr(**origErrSettings)

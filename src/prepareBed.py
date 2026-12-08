@@ -569,16 +569,16 @@ def validateRegions(config: dict, regions: pybedtools.BedTool,
         logUtils.debug("    Skipping region overlap removal.")
     # Second, resize the regions to their biggest size.
     rejectedRegions = []
-    unfilteredBigRegions = []
+    unfilteredBigRegionsList = []
     for r in initialRegions:
         if resized := resize(r, config["resize-mode"],
                              config["input-length"] + config["max-jitter"] * 2,
                              genome):
-            unfilteredBigRegions.append(resized)
+            unfilteredBigRegionsList.append(resized)
         else:
             rejectedRegions.append(r)
 
-    unfilteredBigRegions = pybedtools.BedTool(unfilteredBigRegions).saveas()
+    unfilteredBigRegions = pybedtools.BedTool(unfilteredBigRegionsList).saveas()
     logUtils.info(f"    Resized sequences. {unfilteredBigRegions.count()} remain.")
     bigRegionsList = []
     for r in unfilteredBigRegions:
@@ -735,7 +735,7 @@ def prepareBed(config: dict) -> None:  # pylint: disable=too-many-statements
     validVal.saveas(outputValFname)
     validTest.saveas(outputTestFname)
     if outputAllFname:
-        validAll = sortBed(validTrain.cat(validVal, postmerge=False) \
+        validAll = sortBed(validTrain.cat(validVal, postmerge=False)
                            .cat(validTest, postmerge=False))
         validAll.saveas(outputAllFname)
     if outputRejectFname:

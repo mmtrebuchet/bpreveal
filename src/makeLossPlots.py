@@ -115,6 +115,7 @@ def reweightCountsLosses(history: dict, lossTypes: list[list[str]]) -> list[floa
     lossTypes.append(weightLossTypes)
     return countsLossWeight
 
+
 def getTypes(history: dict, totalOnly: bool, exclude: list[str]) -> list[list[str]]:
     """What loss components should be plotted?
 
@@ -145,7 +146,6 @@ def getTypes(history: dict, totalOnly: bool, exclude: list[str]) -> list[list[st
                 else:
                     lossTypes.append([lt,])
     return lossTypes
-
 
 
 def main() -> None:

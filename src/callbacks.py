@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from bpreveal.internal import disableTensorflowLogging  # pylint: disable=unused-import # noqa
 from keras.callbacks import ModelCheckpoint, EarlyStopping  # type: ignore
 from keras.callbacks import ReduceLROnPlateau, Callback  # type: ignore
-from keras.src import backend
+import keras.ops
 from bpreveal import logUtils
 from bpreveal import generators
 
@@ -714,7 +714,7 @@ class DisplayCallback(Callback):
         """At the end of an epoch, build a list of all of the log lines that should be emitted."""
         lines = []
         logs["Epoch"] = (self.epochNumber, self.numEpochs)
-        logs["lr"] = backend.convert_to_numpy(self.model.optimizer.learning_rate)
+        logs["lr"] = keras.ops.convert_to_numpy(self.model.optimizer.learning_rate)
         logs["lr"] = f"{logs["lr"]:10.7f}"
         for lk in logs.keys():
             if lk in self.ignoreMetrics:

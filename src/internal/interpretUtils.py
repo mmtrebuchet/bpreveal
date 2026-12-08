@@ -368,12 +368,10 @@ class FlatListSaver(Saver):
         # Also note that the internal shared arrays are float32 or int8,
         # not float16 like normal importance scores (this is because
         # there's a float in ctypes, but not a float16.)
-        self._outShapArray = multiprocessing.Array(ctypes.c_float,
-                                                   numSamples * inputLength * NUM_BASES)
-        self._outPredArray = multiprocessing.Array(ctypes.c_float,
-                                                   numSamples)
-        self._outSeqArray = multiprocessing.Array(ctypes.c_int8,
-                                                  numSamples * inputLength * NUM_BASES)
+        size = numSamples * inputLength * NUM_BASES
+        self._outShapArray = multiprocessing.RawArray(ctypes.c_float, size)
+        self._outPredArray = multiprocessing.RawArray(ctypes.c_float, numSamples)
+        self._outSeqArray = multiprocessing.RawArray(ctypes.c_int8, size)
         logUtils.debug("Created shared arrays for the list saver.")
 
     def construct(self) -> None:
@@ -397,34 +395,31 @@ class FlatListSaver(Saver):
         logUtils.debug("Finishing in parent.")
         # Note that this will be IMPORTANCE_T, even though the internal
         # self.outShapArray is float32.
-        self.shap = np.zeros((self.numSamples, self.inputLength, NUM_BASES), dtype=IMPORTANCE_T)
-        self.seq = np.zeros((self.numSamples, self.inputLength, NUM_BASES), dtype=ONEHOT_T)
-        self.inputPredictions = np.zeros((self.numSamples,), dtype=PRED_T)
-        for idx in range(self.numSamples):
-            self.inputPredictions[idx] = self._outPredArray[idx]
-            for outOffset in range(self.inputLength):
-                for k in range(NUM_BASES):
-                    readHead = idx * self.inputLength * NUM_BASES + outOffset * NUM_BASES + k
-                    self.shap[idx, outOffset, k] = self._outShapArray[readHead]
-                    self.seq[idx, outOffset, k] = self._outSeqArray[readHead]
+        shapView, seqView, predView = self._arrayViews()
+        self.shap = shapView.astype(IMPORTANCE_T)
+        self.seq = seqView.astype(ONEHOT_T)
+        self.inputPredictions = predView.astype(PRED_T)
         logUtils.debug("Finished list saver in parent thread. Your data are ready!")
+
+    def _arrayViews(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        shape = (self.numSamples, self.inputLength, NUM_BASES)
+        shapView = np.frombuffer(self._outShapArray, dtype=np.float32).reshape(shape)
+        seqView = np.frombuffer(self._outSeqArray, dtype=np.int8).reshape(shape)
+        predView = np.frombuffer(self._outPredArray, dtype=np.float32)
+        return (shapView, seqView, predView)
 
     def done(self) -> None:
         """Copy over the data from the child thread to the parent.
 
         This method is called from the child process.
         """
+        shapView, seqView, predView = self._arrayViews()
+
         for r in self._results:
             idx = r.index
-            svals = r.shap
-            seqvals = r.sequence
-            for outOffset in range(self.inputLength):
-                for k in range(NUM_BASES):
-                    writeHead = idx * self.inputLength * NUM_BASES + outOffset * NUM_BASES + k
-                    self._outShapArray[writeHead] = svals[outOffset, k]
-                    oneHotBase = ctypes.c_int8(int(seqvals[outOffset, k]))
-                    self._outSeqArray[writeHead] = oneHotBase  # type: ignore
-            self._outPredArray[idx] = float(r.inputPrediction)
+            shapView[idx] = r.shap
+            seqView[idx] = r.sequence
+            predView[idx] = r.inputPrediction
         logUtils.debug("Finished list saver in child thread.")
 
     def add(self, result: Result) -> None:  # type: ignore

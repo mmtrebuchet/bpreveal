@@ -2,7 +2,8 @@
 
 Made with an AI tool (Claude Code), 2026-11-10. Tags, :py:func:`readDeclaredTags` and
 :py:func:`keepFigureForReview` added 2026-11-24 (Claude Code, Opus 5.5) for
-``etc/runTests.py``.
+``etc/runTests.py``. Output of forked processes under ``-b`` (:py:class:`_ForkAwareBuffer`)
+added 2026-12-08 (Claude Code, claude-opus-5-5).
 
 Every ``test_*.py`` module in ``test/unit`` does two things with this module:
 
@@ -82,6 +83,12 @@ Gotchas
 - Anything a test prints goes straight from the child to the terminal, before that module's
   result lines. ``-b`` is passed on to the child, so buffered output still lands in the
   failure report.
+- ``-b`` captures only what the test's own process prints. A process the test *forks*
+  (BPReveal's batchers and savers, say) prints straight to the terminal, or to the log under
+  ``etc/runTests.py``, as it happens, even during ``setUpClass``. So when a batcher dies, its
+  traceback is in the module's output above the results, not in the failure report, which
+  shows only the parent's "Check the log above". Without this, the forked process would
+  write into its own copy of the capture buffer, and its traceback would be lost.
 - ``-f`` stops the *reporting* at the first failure; the failing module's child has already
   run all of its tests by then.
 - A child that dies (segfault, OOM kill, ``os._exit``) is reported as an ERROR for every test
@@ -97,6 +104,7 @@ the ``gpu`` modules on the CPU is not supported (slow, and their tolerances were
 a GPU).
 """
 import ast
+import io
 import json
 import os
 import re
@@ -655,12 +663,77 @@ def subprocessLoadTests(*, tags: Iterable[str]) -> LoadTestsHook:
     return load_tests
 
 
+class _ForkAwareBuffer(io.StringIO):
+    """The ``-b`` capture buffer in the test child; forked processes write past it.
+
+    With ``-b``, unittest swaps ``sys.stdout``/``sys.stderr`` for StringIO buffers during each
+    test and during ``setUpClass``/``setUpModule``. A process forked in the meantime inherits
+    its own copy of the buffer, so everything it prints, including the traceback it prints
+    when it dies, goes into a copy that nobody reads. In the process that created it, this is
+    an ordinary StringIO. In a forked process, it writes to (and flushes) ``realStream``
+    instead.
+
+    :param realStream: Where forked processes' output goes: ``sys.__stdout__`` or
+        ``sys.__stderr__``, which ``etc/runTests.py`` points at its log.
+
+    Example (what :py:func:`childMain` arranges)::
+
+        buf = _ForkAwareBuffer(sys.__stderr__)
+        sys.stderr = buf
+        print("captured", file=sys.stderr)        # in buf.getvalue()
+        # ...in a child forked now: print(..., file=sys.stderr) reaches the real stderr.
+    """
+
+    def __init__(self, realStream: TextIO) -> None:
+        super().__init__()
+        self._ownerPid = os.getpid()
+        self._realStream = realStream
+
+    def write(self, s: str) -> int:
+        """Capture ``s`` in the creating process; pass it to the real stream in a fork."""
+        if os.getpid() != self._ownerPid:
+            return self._realStream.write(s)
+        return super().write(s)
+
+    def flush(self) -> None:
+        """Flush the real stream too, in a forked process (it may exit with ``os._exit``)."""
+        if os.getpid() != self._ownerPid:
+            self._realStream.flush()
+        super().flush()
+
+
+def _flushRealStreams() -> None:
+    """Flush the process's real stdout/stderr (an ``os.register_at_fork`` ``before`` hook).
+
+    A forked process flushes the real streams through :py:class:`_ForkAwareBuffer`. Any text
+    still sitting in their buffers at the fork would then be written twice, once by each
+    process, so it is flushed before every fork.
+    """
+    for stream in (sys.__stdout__, sys.__stderr__):
+        if stream is not None:
+            try:
+                stream.flush()
+            except (OSError, ValueError):
+                pass  # A closed or broken stream has nothing to duplicate.
+
+
 def _makeChildResultClass(eventFile: TextIO, requestedIds: set[str]) \
         -> type[unittest.TextTestResult]:
     """Build the child's result class, which records every outcome as a JSON line."""
 
     class _ChildResult(unittest.TextTestResult):
-        """A TextTestResult (writing to /dev/null) that also logs events to ``eventFile``."""
+        """A TextTestResult (writing to /dev/null) that also logs events to ``eventFile``.
+
+        Its ``-b`` capture buffers are :py:class:`_ForkAwareBuffer` objects.
+        """
+
+        def __init__(self, *args, **kwargs) -> None:  # noqa: ANN002, ANN003
+            super().__init__(*args, **kwargs)
+            # TestResult._setupStdout creates plain StringIO buffers only if these are None,
+            # and uses them only when buffer is on (the runner sets that after construction).
+            if sys.__stdout__ is not None and sys.__stderr__ is not None:
+                self._stdout_buffer = _ForkAwareBuffer(sys.__stdout__)
+                self._stderr_buffer = _ForkAwareBuffer(sys.__stderr__)
 
         def _emit(self, **event: object) -> None:
             # One line per event, flushed, so a crash keeps everything recorded before it.
@@ -725,6 +798,7 @@ def childMain(argv: list[str]) -> None:
     :param argv: ``[eventsPath, "1" or "0" (buffer), testId, testId, ...]``.
     """
     eventsPath, buffer, testIds = argv[0], argv[1] == "1", argv[2:]
+    os.register_at_fork(before=_flushRealStreams)
     # Loading by full test id bypasses load_tests, so the tests really run here.
     suite = unittest.defaultTestLoader.loadTestsFromNames(testIds)
     with open(eventsPath, "w", encoding="utf-8") as eventFile, \

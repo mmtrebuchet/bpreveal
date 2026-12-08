@@ -4,9 +4,9 @@ import multiprocessing.queues
 import subprocess as sp
 import typing
 import queue
+import sys
 from collections.abc import Iterable
 import h5py
-import sys
 import scipy
 import pyBigWig
 import pysam
@@ -1365,6 +1365,8 @@ class ThreadedBatchPredictor:
 
         If you submit sequences without starting the batcher,
         this method will be called automatically (with a warning).
+
+        :raise BaseException: If something goes wrong, this method lets you know.
         """
         if not self.running:
             logUtils.debug("Starting threaded batcher.")

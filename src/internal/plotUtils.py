@@ -1,11 +1,11 @@
 """A bunch of helper functions for making plots."""
 import math
+import copy
 from typing import Literal
 import pysam
 import pyBigWig
 import pybedtools
 import numpy as np
-import copy
 
 import matplotlib.pyplot as plt
 import matplotlib.figure
@@ -245,6 +245,7 @@ def buildConfig(oldConfig: dict) -> dict:  # pylint: disable=too-many-branches
         name-colors is shared in the new config so that colors assigned during
         plotting are preserved on subsequent plots.
     :return: A new config with all of its fields filled out.
+    :raise KeyError: If you said ``show-sequence`` but didn't say what the sequence was.
 
     This loads in profile and pisa data from files and expands the color specs.
 
