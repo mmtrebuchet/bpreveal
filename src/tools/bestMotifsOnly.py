@@ -94,7 +94,8 @@ def removeOverlaps(entries: list[dict], nameCol: str | None,
 
     For every pair of motifs (m1, m2):
 
-    1. If they don't overlap at all, continue.
+    1. If they don't overlap at all, continue. (Two motifs that only touch, where one
+       ends exactly where the other starts, count as overlapping.)
     2. If the center of m1 is more than ``maxOffset`` bp away from the center
        of m2, continue.
     3. If nameCol is given (i.e., is not none) and the name of m1 is different
@@ -102,7 +103,8 @@ def removeOverlaps(entries: list[dict], nameCol: str | None,
     4. We have established that m1 and m2 are competing. We must mark one of
        them as bad.
     5. Select the motif that has the lower metric. Mark it as bad.
-       If they have the same metric value, mark one at random.
+       If they have the same metric value, the leftmost one wins (for equal starts,
+       the one that comes first in the input).
 
     Once all of the marking is complete, return a list of all motifs that
     are NOT marked as bad.

@@ -1,0 +1,25 @@
+{
+    "heads": [
+        {
+            "bigwig-names": ["counts.pos.bw", "counts.neg.bw"],
+            "max-quantile": 0.99,
+            "min-quantile": 0.1,
+            "negative-set-quantile": 0.3,
+            "negative-set-include-fraction": 0.5
+        }
+    ],
+    "splits": {
+        "train-chroms": ["chr1"],
+        "val-chroms": ["chr2"],
+        "test-chroms": ["chr3"],
+        "regions": ["peaks.bed"]
+    },
+    "genome": "genome.fa",
+    "output-length": 1000,
+    "input-length": 3092,
+    "max-jitter": 100,
+    "output-prefix": "out",
+    "resize-mode": "center",
+    "remove-overlaps": false,
+    "verbosity": "INFO"
+}

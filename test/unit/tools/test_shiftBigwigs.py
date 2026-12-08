@@ -3,7 +3,7 @@
 
 Made with an AI tool (Claude Code), 2026-11-12.
 
-``--mnase`` moves the 5' endpoint track 79 bp right and the 3' track 80 bp left and adds
+``--mnase`` moves the 5' endpoint track 80 bp right and the 3' track 79 bp left and adds
 them, so a fragment whose ends are 159 bp apart lands both of its counts on its centre.
 ``--scan`` writes the cross-correlation of the 3' track against the 5' track (lags -1000 to
 999) for the first chromosome; its peak is the typical fragment length.
@@ -15,7 +15,7 @@ tracks into small bigwigs with pyBigWig; chrI also serves the biology checks.
 
 Expectations are computed with numpy from pyBigWig reads: the shifted sum index by index,
 and the cross-correlation as explicit dot products. The biology checks compare the tool's
-output with the real midpoint track (measured 2026-11-12: Pearson r = 0.556 on chrI after
+output with the real midpoint track (measured 2026-12-07: Pearson r = 0.566 on chrI after
 the shift, -0.128 for the unshifted sum) and the --scan peak with the expected MNase
 fragment length (measured peak lag: 159).
 
@@ -44,8 +44,8 @@ _BW3 = suiteSetup.demoDataPath("data", "mnase_3.bw")
 _MIDPOINT = suiteSetup.demoDataPath("mnase_midpoint.bw")
 _TOOL = os.path.join(suiteSetup.REPO_DIR, "bin", "shiftBigwigs")
 _CHROMS = ("chrI", "chrM")   # both small; chrI comes first, so --scan uses it
-_SHIFT5 = 79                 # 5' ends move right by 79
-_SHIFT3 = 80                 # 3' ends move left by 80
+_SHIFT5 = 80                 # 5' ends move right by 80
+_SHIFT3 = 79                 # 3' ends move left by 79
 _TIMEOUT = 600
 
 
@@ -97,7 +97,7 @@ class TestShiftBigwigs(unittest.TestCase):
         shutil.rmtree(cls.tmpdir)
 
     def test_mnase_output_is_the_shifted_sum(self) -> None:
-        """out[p] = 5'[p - 79] + 3'[p + 80]; positions lacking either strand are 0."""
+        """out[p] = 5'[p - 80] + 3'[p + 79]; positions lacking either strand are 0."""
         bw = pyBigWig.open(self.midOut)
         self.assertEqual(bw.chroms(), {c: len(_readChrom(_BW5, c)) for c in _CHROMS})
         bw.close()

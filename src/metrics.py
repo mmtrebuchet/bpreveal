@@ -30,7 +30,8 @@ jsd
     similar two probability distributions are.
 
     This is a *distance* metric, so lower values indicate a better
-    match.
+    match. It is computed with natural logarithms, so it ranges from 0
+    (identical distributions) to √(ln 2) ≈ 0.833.
 
 pearsonr
     The Pearson correlation coefficient of the profiles.
@@ -270,8 +271,10 @@ def percentileStats(name: str, vector: np.ndarray, jsonDict: dict,
     """
     quantileCutoffs = np.linspace(0, 1, 5)
     if vector.shape[0] == 0:
-        vector = np.zeros((1,))
-    quantiles = np.quantile(vector, quantileCutoffs)
+        # No regions (or every region was skipped), so there are no quantiles.
+        quantiles = np.full(quantileCutoffs.shape, np.nan)
+    else:
+        quantiles = np.quantile(vector, quantileCutoffs)
     jsonDict[name] = {"quantile-cutoffs": list(quantileCutoffs),
                       "quantiles": list(quantiles)}
     if header:

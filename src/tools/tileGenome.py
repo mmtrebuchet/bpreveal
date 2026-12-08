@@ -25,14 +25,17 @@ def getParser() -> argparse.ArgumentParser:
     ap.add_argument("--output-length", help="The width of the output regions.",
                     type=int, dest="outputLength")
     ap.add_argument("--input-length", help="The width of the model input.",
-                    type=int, dest="inputLength")
+                    type=int, dest="inputLength", required=True)
 
     ap.add_argument("--chrom-edge-boundary",
         help="How far from the chromosome edges should the tiled regions start?",
         type=int,
-        dest="chromEdgeBoundary")
-    ap.add_argument("--spacing", help="The space between regions (based on output-length).",
-        type=int)
+        dest="chromEdgeBoundary",
+        required=True)
+    ap.add_argument("--spacing",
+        help="Gap in bp between the end of one output window and the start of the next. "
+             "0 tiles contiguously; negative values overlap (must be > -output-length).",
+        type=int, required=True)
     ap.add_argument("--output-bed", help="The bed file that will be written.", dest="outputBed")
     ap.add_argument("--blacklist",
         help="A bed file of regions to exclude. May be given multiple times.",

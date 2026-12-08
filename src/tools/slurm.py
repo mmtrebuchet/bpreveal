@@ -6,36 +6,46 @@ DEFAULT_MODULES = ("bedtools", "meme", "bedops", "ucsc", "bowtie2", "samtools",
                    "sratoolkit")
 
 
+def _checkLogDir(workingDirectory: str) -> None:
+    """Raise FileNotFoundError if <workingDirectory>/logs doesn't exist.
+
+    Slurm doesn't create the directory for a job's log file. If it's missing, the job
+    still runs but writes no log at all.
+    """
+    logDir = os.path.join(workingDirectory, "logs")
+    if not os.path.isdir(logDir):
+        raise FileNotFoundError(f"The log directory {logDir} does not exist. "
+                                "Create it before generating job scripts.")
+
+
 def configSlurm(shellRcFiles: list[str] | str, envName: str, workingDirectory: str,
                 maxJobs: int = 10, modules: tuple[str, ...] = DEFAULT_MODULES) -> dict:
     """Generate a configuration dictionary for running jobs with slurm.
 
     :param maxJobs: Maximum number of array jobs to run at once.
-    :param shellRcFiles: shellRcFiles is a list of strings, each one giving the
-        name of a .shrc file in your home directory. These will be sourced, in
-        order, inside the generated script. If shellRcFiles is just a string,
-        it names one and only .shrc file that should be executed.
-    :param envName: envName is a string, and it gives the name for the
-        environment that should be loaded. if envName is "ml", then instead of
-        a conda command being used to load bpreveal, the module system on
-        cerebro will be used instead. If you have not installed bpreveal
-        yourself, you should use "ml" for envName.
+    :param shellRcFiles: Path(s) of shell rc files to ``source`` in the generated
+        script, in order. Use absolute paths, or paths that are valid from the
+        directory the job runs in. A single string names one file.
+    :param envName: The name of the conda environment to activate in the job.
     :param workingDirectory: The directory where your code is based. Slurm
         scripts will be placed in <workingDirectory>/slurm/<jobName>.slurm, and
-        logs will be in <workingDirectory>/logs/<jobName>.<id>.log.
+        logs will be in <workingDirectory>/logs/<jobName>_<jobId>.out (for an array
+        job, <jobName>_<arrayJobId>_<taskId>.out). Both subdirectories must
+        already exist.
     :param modules: A list of modules that should be loaded before the job starts.
         Default: bedtools, meme, bedops, ucsc, bowtie2, samtools, and sratoolkit.
-    :return: A configuration dictionary.
+    :raise FileNotFoundError: If <workingDirectory>/logs doesn't exist.
+    :return: A configuration dictionary with the keys ``workDir``, ``sourceShell``,
+        ``condaString``, ``gpuType``, ``maxJobs`` and ``moduleString``. ``gpuType`` is
+        ``"any"``. To request a specific GPU type in :py:func:`jobsGpu`, set it
+        yourself, for example ``cfg["gpuType"] = "a100"``. The partitions are fixed:
+        ``compute`` for :py:func:`jobsNonGpu` and ``gpu`` for :py:func:`jobsGpu`.
     """
-    sourceShell = ""
-    match shellRcFiles:
-        case (firstShell, secondShell):
-            sourceShell = f"source {firstShell}\nsource {secondShell}\n"
-        case str():
-            sourceShell = f"source {shellRcFiles}\n"
-        case (firstShell,):
-            sourceShell = f"source {firstShell}\n"
+    if isinstance(shellRcFiles, str):
+        shellRcFiles = [shellRcFiles]
+    sourceShell = "".join(f"source {rcFile}\n" for rcFile in shellRcFiles)
 
+    _checkLogDir(workingDirectory)
     moduleString = "\n".join([f"ml {module}" for module in modules])
 
     assert envName != "ml", "Loading the bpreveal module is no longer supported."
@@ -51,26 +61,24 @@ def configSlurmLocal(shellRcFiles: list[str] | str, envName: str, workingDirecto
                      cpus: int, memory: int) -> dict:
     """Generate a configuration dictionary for running jobs with slurm.
 
-    :param shellRcFiles: shellRcFiles is a list of strings, each one giving the
-        name of a .shrc file in your home directory. These will be sourced, in
-        order, inside the generated script. If shellRcFiles is just a string,
-        it names one and only .shrc file that should be executed.
+    :param shellRcFiles: Path(s) of shell rc files to ``source`` in the generated
+        script, in order. Use absolute paths, or paths that are valid from the
+        directory the job runs in. A single string names one file.
     :param envName: The name of the conda environment to activate.
     :param workingDirectory: The directory where your code is based.
-        Shell scripts will be placed in <workingDirectory>/slurm/<jobName>.zsh,
-        and logs will be in <workingDirectory>/logs/<jobName>.log.
+        Shell scripts will be placed in <workingDirectory>/slurm/<jobName>.zsh.
+        :py:func:`jobsLocal` scripts write no logs. :py:func:`writeDependencyScript`
+        with ``local=True`` logs each step to <workingDirectory>/logs/step_NNN.log.
+        The ``slurm`` subdirectory must already exist, and so must ``logs`` if you
+        write a local dependency script.
     :param cpus: How many total CPUs are available on this machine?
     :param memory: How much memory (in GiB) is available for these jobs, in total?
-    :return: A configuration dictionary.
+    :return: A configuration dictionary with the keys ``workDir``, ``sourceShell``,
+        ``condaString``, ``cpus`` and ``memory``.
     """
-    sourceShell = ""
-    match shellRcFiles:
-        case (firstShell, secondShell):
-            sourceShell = f"source {firstShell}\nsource {secondShell}\n"
-        case str():
-            sourceShell = f"source {shellRcFiles}\n"
-        case (firstShell,):
-            sourceShell = f"source {firstShell}\n"
+    if isinstance(shellRcFiles, str):
+        shellRcFiles = [shellRcFiles]
+    sourceShell = "".join(f"source {rcFile}\n" for rcFile in shellRcFiles)
 
     condaString = "conda deactivate\n"
     condaString += f"conda activate {envName}\n"
@@ -159,18 +167,19 @@ def jobsNonGpu(config: dict, tasks: list[str], jobName: str,
 def jobsLocal(config: dict, tasks: list[str], jobName: str, ntasks: int | None = None,
               mem: int | None = None, time: str | None = None,
               extraHeader: str = "", parallel: bool = False) -> str:
-    """Run a job on a non-gpu node.
+    """Write a local zsh script that runs the tasks, one after another or with GNU ``sem``.
 
-    :param extraHeader: Any additional text to add to the job script.
-    :param config: The configuration dict generated by configSlurm.
+    :param extraHeader: Any additional text to add to the script. It goes after the rc
+        files are sourced and conda is activated, right before the tasks.
+    :param config: The configuration dict generated by configSlurmLocal. One from
+        configSlurm works only with parallel=False.
     :param tasks: A list of strings, each giving the commands for one job.
     :param jobName: The name of the job for logging and the slurm file.
     :param ntasks: If parallel is used, this is how many cores *each* job will use.
     :param mem: If parallel is used, this is how much memory *each* job will use.
     :param time: Ignored
-    :param extraHeader: A string that will be appended to the start of the job script.
     :param parallel: Should jobs be run in parallel? Only possible if ntasks and mem
-        are specified.
+        are specified. This uses GNU parallel's ``sem``, which must be on your PATH.
     :return: A string giving the name of the slurm job script that was generated.
     """
     del time
@@ -311,7 +320,10 @@ def writeDependencyScript(config: dict, jobspecs: list[list[str | list[str]]],
         all the jobs, with no slurm dependency stuff.
     :param cancelScript: Name of a script to write that contains commands to
         cancel all of the jobs in this array (including extension)
+    :raise FileNotFoundError: If local is True and <workDir>/logs doesn't exist.
     """
+    if local:
+        _checkLogDir(config["workDir"])
     outFname = config["workDir"] + f"/slurm/{wholeJobName}.zsh"
     jobOrder, jobToDepNumber = _buildJobTree(jobspecs)
 
@@ -344,10 +356,9 @@ def writeDependencyScript(config: dict, jobspecs: list[list[str | list[str]]],
                 for dep in deps:
                     depStr = depStr + \
                         f":${{DEP_{jobToDepNumber[dep]}}}"
-            batchStr = f"sbatch --kill-on-invalid-dep=yes {depStr} {job}"
-            fp.write(batchStr + "\n")
-            fp.write(f"DEP_{depNumber}=$(squeue -u $(whoami) | awk '{{print $1}}' |"
-                     "sed 's/_.*//'| sort -n | tail -n 1)\n")
+            # --parsable makes sbatch print just "jobId" (or "jobId;cluster").
+            batchStr = f"sbatch --parsable --kill-on-invalid-dep=yes {depStr} {job}"
+            fp.write(f"DEP_{depNumber}=$({batchStr} | cut -d';' -f1)\n")
             fp.write(f"echo \"job '{job}' got dependency ${{DEP_{depNumber}}}\"\n")
             if cancelScript is not None:
                 fp.write(f'echo "scancel ${{DEP_{depNumber}}}" >> {cancelScript}\n')

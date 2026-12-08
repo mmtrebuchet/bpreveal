@@ -30,8 +30,7 @@ NaN-free, non-negative). Predictions are bigwigs written in ``setUpClass`` over 
 
 Regions: the 69 Abf1 sites on chrI-chrIII (``demoData/abf1.bed``) as 300-bp windows around
 their centers. Where one region's raw value is wanted, the bed holds that region five times,
-because fewer than five values make the tool print zeros (bug B-R7 in the regions agent's
-FINDINGS.md, not pinned here).
+so every quantile is that region's value.
 
 Runtime: about 10 s on CPU (four 1.36-Mb bigwigs written, then twelve ``metrics`` runs).
 
@@ -308,6 +307,22 @@ class TestMetricsCli(unittest.TestCase):
         self.assertTrue(np.isnan(expected["mnll"][0]))
         self.assertEqual(int(np.sum(np.isfinite(expected["mnll"]))), len(self.regions) - 1)
         self.assertMatches(skipped, expected)
+
+    def test_no_usable_regions_gives_nan_quantiles(self) -> None:
+        """If --skip-zeroes drops every region, the quantiles are NaN and the count is 0."""
+        bed = self.writeBed("holeOnly.bed", [self.regions[0]])
+        got = self.runMetrics(self.preds["holed"], regionsBed=bed, extra=["--skip-zeroes"])
+        for name in _PROFILE_METRICS:
+            with self.subTest(metric=name):
+                self.assertTrue(np.all(np.isnan(got[name]["quantiles"])))
+        self.assertTrue(math.isnan(got["counts-pearson"]))
+        text = self.runMetrics(self.preds["holed"], regionsBed=bed, extra=["--skip-zeroes"],
+                               jsonOutput=False)
+        for name, line in zip(_PROFILE_METRICS, text.splitlines()[2:6]):
+            with self.subTest(table=name):
+                fields = line.split("\t")
+                self.assertTrue(all(math.isnan(float(f)) for f in fields[1:6]), line)
+                self.assertEqual(int(fields[6]), 0)
 
     def test_better_prediction_scores_better(self) -> None:
         """Sanity (biology): the smoothed 3'-end track predicts the 3'-end data better than

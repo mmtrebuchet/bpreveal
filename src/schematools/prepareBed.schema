@@ -33,6 +33,10 @@
                     }
                 },
                 "required": ["bigwig-names"],
+                "dependencies": {
+                    "negative-set-quantile": ["negative-set-include-fraction"],
+                    "negative-set-include-fraction": ["negative-set-quantile"]
+                },
                 "allOf": [
                     {"oneOf": [
                         {"required": ["max-counts"]},

@@ -72,7 +72,8 @@ def getParser() -> argparse.ArgumentParser:
         action="store_true")
     parser.add_argument(
         "--mnase",
-        help="Perform the +79, -80 shift that is recommended for mnase",
+        help="Shift the 5' data 80 bp and the 3' data 79 bp toward the fragment "
+             "midpoint (the shift recommended for MNase).",
         action="store_true")
     parser.add_argument(
         "--out",
@@ -91,7 +92,7 @@ def main() -> None:
         return
 
     if args.mnase:
-        doShift([args.bw5, args.bw3], [+79, -80], args.out)
+        doShift([args.bw5, args.bw3], [+80, -79], args.out)
 
 
 if __name__ == "__main__":

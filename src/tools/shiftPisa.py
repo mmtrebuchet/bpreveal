@@ -38,8 +38,9 @@ def getMask(dats: IMPORTANCE_AR_T, offset: int,
         are masked out.
     :param chroms: What chromosome (number) is each row in dats on?
         If the chromosome changes, then values near that discontinuity are masked out.
-    :return: An array of ones and zeroes. Areas that are one are valid to use for more
-        and areas with zeros are not valid pisa data after shifting.
+    :return: An array with the same shape as dats. Entries are 1 where the shifted
+        PISA data are still valid and 0 where they are not (edges, coordinate gaps,
+        chromosome changes).
 
     """
     Δ = offset
@@ -147,9 +148,13 @@ def getParser() -> argparse.ArgumentParser:
     parser.add_argument("--pisa3", help="The second (3') pisa hdf5, for --mnase.")
     parser.add_argument(
         "--mnase",
-        help="Perform the +79, -80 shift that is recommended for mnase",
+        help="Shift the 5' data 80 bp and the 3' data 79 bp toward the fragment "
+             "midpoint (the shift recommended for MNase).",
         action="store_true")
     parser.add_argument("--amount", help="How much should the input be shifted? "
+                        "Output position p gets the PISA data of target base p + amount, "
+                        "so a positive amount moves the signal toward lower coordinates "
+                        "(shiftBigwigs.doShift uses the opposite sign). "
                         "Cannot be used with --pisa5, --pisa3, or --mnase.", type=int)
     parser.add_argument(
         "--out",

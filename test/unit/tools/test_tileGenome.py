@@ -23,9 +23,10 @@ the genome) and ``demoData/abf1.bed``: the Abf1 sites on chrI and chrIII, widene
 form the blacklist (split into two files to exercise repeated ``--blacklist``). The window
 sizes are the demo model's (3092 -> 1000).
 
-Not tested here because it is a bug (reported 2026-11-12; held back until fixed): none of
-the options is required or has a default, so leaving out e.g. ``--chrom-edge-boundary`` (as
-the example in doc/text/toolsminor.rst does) ends in a TypeError.
+Not tested here because it is a bug (reported 2026-11-12; held back until fixed):
+``--genome``, ``--output-length`` and ``--output-bed`` are not required and have no defaults.
+Leaving out either of the first two ends in a TypeError; leaving out ``--output-bed`` writes
+the tiles to a pybedtools temporary file and exits 0.
 
 Run with::
 
@@ -227,6 +228,23 @@ class TestTileGenome(unittest.TestCase):
         for chrom in expectedChroms:
             chromTiles = sorted(t[1] for t in tiles if t[0] == chrom)
             self.assertEqual(chromTiles[0], edge + _PAD)
+
+    def test_required_options_are_enforced(self) -> None:
+        """Leaving out --input-length, --chrom-edge-boundary or --spacing is a usage error."""
+        out = os.path.join(self.tmpdir, "missingOption.bed")
+        full = {"--genome": _GENOME, "--input-length": str(_INPUT_LENGTH),
+                "--output-length": str(_OUTPUT_LENGTH), "--chrom-edge-boundary": str(_EDGE),
+                "--spacing": "0", "--output-bed": out}
+        for missing in ("--input-length", "--chrom-edge-boundary", "--spacing"):
+            with self.subTest(missing=missing):
+                args = [x for opt, val in full.items() if opt != missing for x in (opt, val)]
+                proc = subprocess.run([sys.executable, _TOOL, "--all-chroms"] + args,
+                                      capture_output=True, text=True, check=False,
+                                      timeout=_TIMEOUT)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(f"the following arguments are required: {missing}",
+                              proc.stderr)
+                self.assertFalse(os.path.exists(out))
 
 
 load_tests = suiteSetup.subprocessLoadTests(tags=set())

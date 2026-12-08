@@ -19,10 +19,6 @@ promises it (local scripts and the dependency script).
 Gotcha (not a bug, but easy to trip over): the functions do not create
 ``<workDir>/slurm`` or ``<workDir>/logs``; the tests create them.
 
-Not tested here because it is a bug (reported 2026-11-12; held back until fixed):
-``configSlurm``/``configSlurmLocal`` silently source nothing when given three or more rc
-files.
-
 Run with::
 
     python -m unittest -v tools.test_slurm   # from test/unit
@@ -100,6 +96,16 @@ class TestSlurmScripts(unittest.TestCase):
         local = slurm.configSlurmLocal("~/.zshrc", _ENV, self.workDir, cpus=32, memory=64)
         self.assertEqual((local["cpus"], local["memory"]), (32, 64))
         self.assertEqual(local["sourceShell"], "source ~/.zshrc\n")
+
+    def test_any_number_of_rc_files_is_sourced(self) -> None:
+        """Three rc files give three source lines, in order; none gives none."""
+        rcFiles = ["/etc/zshrc", "~/.zshrc", "~/.bpreveal_rc"]
+        expected = "source /etc/zshrc\nsource ~/.zshrc\nsource ~/.bpreveal_rc\n"
+        self.assertEqual(slurm.configSlurm(rcFiles, _ENV, self.workDir)["sourceShell"],
+                         expected)
+        local = slurm.configSlurmLocal(rcFiles, _ENV, self.workDir, cpus=4, memory=8)
+        self.assertEqual(local["sourceShell"], expected)
+        self.assertEqual(slurm.configSlurm([], _ENV, self.workDir)["sourceShell"], "")
 
     def test_single_cpu_job(self) -> None:
         """One task: plain (non-array) header with the requested resources."""
@@ -190,15 +196,17 @@ class TestDependencyScript(unittest.TestCase):
         shutil.rmtree(self.workDir)
 
     def _submissions(self, text: str) -> list[tuple[str, str, str]]:
-        """(job, dependency option or '', variable assigned) per sbatch line, in order."""
-        lines = text.splitlines()
+        """(job, dependency option or '', variable assigned) per sbatch call, in order.
+
+        Each submission is one line, ``DEP_<n>=$(sbatch --parsable ... <job> | cut -d';' -f1)``.
+        """
         ret = []
-        for i, line in enumerate(lines):
-            if line.startswith("sbatch "):
-                job = line.split()[-1]
-                dep = re.search(r"--dependency=(\S+)", line)
-                var = re.match(r"(DEP_\d+)=", lines[i + 1]).group(1)
-                ret.append((job, dep.group(1) if dep else "", var))
+        for line in text.splitlines():
+            m = re.fullmatch(r"(DEP_\d+)=\$\((sbatch .*) \| cut -d';' -f1\)", line)
+            if m:
+                job = m.group(2).split()[-1]
+                dep = re.search(r"--dependency=(\S+)", m.group(2))
+                ret.append((job, dep.group(1) if dep else "", m.group(1)))
         return ret
 
     def test_jobs_submitted_in_dependency_order_with_afterok(self) -> None:
@@ -223,8 +231,12 @@ class TestDependencyScript(unittest.TestCase):
                                      sorted(f"${{{varOf[d]}}}" for d in deps))
                 else:
                     self.assertEqual(depOpt, "")
-        self.assertTrue(all("--kill-on-invalid-dep=yes" in line
-                            for line in text.splitlines() if line.startswith("sbatch")))
+        # One sbatch call per job, and each job id comes from that call's own output.
+        sbatchLines = [line for line in text.splitlines() if "sbatch " in line]
+        self.assertEqual(len(sbatchLines), len(self._JOBSPECS))
+        self.assertTrue(all("sbatch --parsable --kill-on-invalid-dep=yes " in line
+                            for line in sbatchLines))
+        self.assertNotIn("squeue", text)
         self.assertEqual(len(set(varOf.values())), 4)
         # The cancel script collects one scancel per job and is made executable.
         self.assertIn(f"echo '#!/usr/bin/env zsh' > {cancel}\n", text)
@@ -268,6 +280,21 @@ class TestDependencyScript(unittest.TestCase):
                 slurm.writeDependencyScript(self.cfg, specs, "broken")
             self.assertIn("Failed to satisfy jobs", logs.output[0])
         self.assertFalse(os.path.exists(os.path.join(self.workDir, "slurm", "broken.zsh")))
+
+    def test_missing_log_directory_is_reported(self) -> None:
+        """Without <workDir>/logs, configSlurm and a local dependency script raise.
+
+        They raise FileNotFoundError. A SLURM dependency script writes no logs itself, so it
+        doesn't check.
+        """
+        os.rmdir(os.path.join(self.workDir, "logs"))
+        with self.assertRaises(FileNotFoundError):
+            slurm.configSlurm("~/.zshrc", _ENV, self.workDir)
+        with self.assertRaises(FileNotFoundError):
+            slurm.writeDependencyScript(self.cfg, self._JOBSPECS, "runLocal", local=True)
+        self.assertFalse(os.path.exists(os.path.join(self.workDir, "slurm", "runLocal.zsh")))
+        slurm.writeDependencyScript(self.cfg, self._JOBSPECS, "runAll")
+        self.assertTrue(os.path.exists(os.path.join(self.workDir, "slurm", "runAll.zsh")))
 
 
 load_tests = suiteSetup.subprocessLoadTests(tags=set())
