@@ -19,9 +19,6 @@ output with the real midpoint track (measured 2026-12-07: Pearson r = 0.566 on c
 the shift, -0.128 for the unshifted sum) and the --scan peak with the expected MNase
 fragment length (measured peak lag: 159).
 
-Not tested here because it is a bug (reported 2026-11-12; held back until fixed):
-``doShift`` with a shift of 0 raises (``d[:-0]`` is empty); only reachable from Python.
-
 Run with::
 
     python -m unittest -v tools.test_shiftBigwigs   # from test/unit
@@ -36,6 +33,8 @@ import unittest
 
 import numpy as np
 import pyBigWig
+
+from bpreveal.tools import shiftBigwigs
 
 import suiteSetup
 
@@ -123,6 +122,27 @@ class TestShiftBigwigs(unittest.TestCase):
         self.assertGreater(rShifted, 0.45)
         self.assertLess(rUnshifted, 0.1)
 
+    def test_one_zero_shift_next_to_a_nonzero_one(self) -> None:
+        """Shifts [0, -79] in doShift: out[p] = 5'[p] + 3'[p + 79]; the last 79 bases are 0.
+
+        All-zero shifts raise ValueError before any file is opened.
+        """
+        out = os.path.join(self.tmpdir, "zeroAndMinus79.bw")
+        with self.assertRaises(ValueError):
+            shiftBigwigs.doShift([self.small5, self.small3], [0, 0], out)
+        self.assertFalse(os.path.exists(out))
+        shiftBigwigs.doShift([self.small5, self.small3], [0, -_SHIFT3], out)
+        for chrom in _CHROMS:
+            with self.subTest(chrom=chrom):
+                d5 = _readChrom(self.small5, chrom)
+                d3 = _readChrom(self.small3, chrom)
+                length = len(d5)
+                expected = np.zeros(length)
+                for p in range(length - _SHIFT3):
+                    expected[p] = d5[p] + d3[p + _SHIFT3]
+                # Integer counts summed in float32: exact.
+                np.testing.assert_array_equal(_readChrom(out, chrom), expected)
+
     def test_scan_writes_the_cross_correlation_and_peaks_at_fragment_length(self) -> None:
         """--scan: lags -1000..999 on chrI, values = sum_n 3'[n+lag] * 5'[n], peak ~159."""
         datF = os.path.join(self.tmpdir, "scan.dat")
@@ -145,6 +165,20 @@ class TestShiftBigwigs(unittest.TestCase):
         peakLag = table[window, 0][np.argmax(table[window, 1])]
         self.assertGreaterEqual(peakLag, 140)
         self.assertLessEqual(peakLag, 180)
+
+    def test_mode_is_required_and_exclusive(self) -> None:
+        """Exactly one of --scan and --mnase: neither or both is a usage error (exit status 2)."""
+        out = os.path.join(self.tmpdir, "badMode.bw")
+        for modeArgs, message in (([], "one of the arguments --scan --mnase is required"),
+                                  (["--scan", "--mnase"], "not allowed with argument")):
+            with self.subTest(modeArgs=modeArgs):
+                proc = subprocess.run([sys.executable, _TOOL, "--bw5", self.small5, "--bw3",
+                                       self.small3, "--out", out] + modeArgs,
+                                      capture_output=True, text=True, check=False,
+                                      timeout=_TIMEOUT)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(message, proc.stderr)
+                self.assertFalse(os.path.exists(out))
 
 
 load_tests = suiteSetup.subprocessLoadTests(tags=set())

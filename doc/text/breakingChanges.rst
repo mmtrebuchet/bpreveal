@@ -12,12 +12,13 @@ BPReveal 7.0.0
 
 When BPReveal 7.0.0 is released, the following breaking changes will occur:
 
-1. :py:mod:`CrashQueue<bpreveal.internal.CrashQueue>` will be removed.
+1. :py:mod:`CrashQueue<bpreveal.internal.crashQueue>` will be removed, as will the
+   ``QUEUE_TIMEOUT`` constant.
 2. Using an importance hdf5 from before version 4.0.0 will now result in an
    error instead of a deprecation warning.
 3. The value of ``useLegacyLogic`` in the :py:class:`Organism<bpreveal.gaOptimize.Organism>`
    and :py:class:`Population<bpreveal.gaOptimize.Population>`
-   class will become optional and default to ``False``.
+   classes will default to ``False``.
 
 
 BPReveal 6.x
@@ -75,16 +76,16 @@ When BPReveal 5.3.0 was released, the following breaking changes occurred:
    :py:class:`Organism<bpreveal.gaOptimize.Organism>` was fixed. To apply old
    corruptor lists, set ``useLegacyLogic`` to ``True``. Since old corruptors
    could change their effects, it is now required to specify which logic type
-   to use. Additionally, the way corruptors are sorted was changed so that
-   insertions maintain their order in the input (i.e., all insertions at a given
-   position compare equal and the sort is stable.)
+   to use. Additionally, in the new logic the way corruptors are sorted has
+   changed so that insertions maintain their order in the input (i.e., all
+   insertions at a given position compare equal and the sort is stable.)
 4. The ``randomSequence`` argument in :py:class:`Organism<bpreveal.gaOptimize.Organism>` and
    :py:class:`Population<bpreveal.gaOptimize.Population>` is now keyword-only.
 5. The ushuffle library was rewritten in Fortran (with AI assistance), and it uses
    a new random number generator, so new shuffles will not be identical to old ones.
 6. :py:func:`shuffleOHE<bpreveal.ushuffle.shuffleOHE>` now returns ``uint8`` arrays
    instead of ``int8``.
-7. The functions in ``bpreveal.internal.libushuffle`` were renamed and taeke different
+7. The functions in ``bpreveal.internal.libushuffle`` were renamed and take different
    arguments. Unless you called that library directly instead of going through
    :py:mod:`ushuffle<bpreveal.ushuffle>`, this does not affect you.
 8. Attempting to use a slice that goes beyond the limits of your PISA data will now
@@ -93,10 +94,20 @@ When BPReveal 5.3.0 was released, the following breaking changes occurred:
    is gone entirely. Use ``none`` if you really know what you're doing.
 10. Several of the schemas became stricter. For example, you now can't have
     ``revcomp-task-order`` with ``reverse-complement: false``. If this affects you,
-    your schemas were wrong to begin with.
+    your config files were wrong to begin with.
 11. It's possible when mixing two organisms that have deletions and insertions
     that the pool of corruptors isn't big enough to generate a child.
     This used to be an uncaught error, but now the ``mixed`` method returns ``False``.
+12. Quite a lot changed behind the scenes regarding parallelism. Several functions
+    now return different exception types, and BPReveal now forces the use of the
+    ``fork`` start method.
+13. py:mod:`shiftBigwigs<bpreveal.tools.shiftBigwigs>` had an off-by-one in its
+    ``--mnase`` mode. This has been fixed so that it now matches
+    :py:mod:`shiftPisa<bpreveal.tools.shiftPisa>`. ``shiftBigwigs`` also now
+    correctly rejects specifying multiple mutually-exclusive command-line flags.
+14. :py:mod:`metrics<bpreveal.metrics>` used to act funny when there were few
+    regions, especially when NaN values were involved. It now acts seriously.
+    Your metrics may change slightly.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^
@@ -253,7 +264,7 @@ The following breaking changes occurred when BPReveal 4.0.0 was released:
    so that chromosomes are numbered.
    :py:mod:`shapToBigwig<bpreveal.shapToBigwig>` and the motif scanning
    utilities now emit warnings if they detect an old-style importance hdf5.
-   This will become an error in 5.0.0.
+   This will become an error in 7.0.0.
 2. The adaptive loss algorithm required me to implement a custom mse loss. In
    3.6, I sneakily called it ``"mse"`` so you didn't have to add another custom
    object to scope when you load a new model. This loss will be renamed

@@ -21,6 +21,7 @@
   | {"tol-light": <integer>}
   | {"ibm": <integer>}
   | {"wong": <integer>}
+  | {"stowers": <integer>}
   | [<number>, <number>, <number>«, <number>»]
   | <string>
 

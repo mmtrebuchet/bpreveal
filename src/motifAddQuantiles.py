@@ -43,8 +43,8 @@ short_name
 contrib_magnitude
     The total contribution across this trimmed motif instance. A higher
     value means more motif contribution.
-    More precisely, it's the sum of contribution scores over the trimmed
-    window.
+    More precisely, it's the sum of the absolute value of the contribution
+    scores over the trimmed window (i.e., the L1 norm).
 
 strand
     A single character indicating if the motif was on the positive or negative

@@ -1519,7 +1519,7 @@ class ThreadedBatchPredictor:
         """Get a single output.
 
         :return: The model's predictions.
-        :raise queue.Empty: if you try to get an output when the batcher is empty.
+        :raise IndexError: if you try to get an output when the batcher is empty.
         :rtype: ``tuple[list[LOGIT_AR_T, LOGCOUNT_T], typing.Any]``
 
         Same semantics and blocking behavior as
@@ -1529,11 +1529,7 @@ class ThreadedBatchPredictor:
             "to produce profiles. Use getOutputProfile() instead."
         nextQueueIdx = self._outQueueOrder.pop()
         if self._supervisor.empty(self._outQueues[nextQueueIdx]):
-            if self._inFlight:
-                # There are inputs that have not been processed. Run the batch.
-                self._supervisor.put(self._inQueues[nextQueueIdx], "finishBatch")
-            else:
-                raise queue.Empty("The batcher is empty; cannot getOutput().")
+            self._supervisor.put(self._inQueues[nextQueueIdx], "finishBatch")
         ret = self._supervisor.get(self._outQueues[nextQueueIdx])
         self._inFlight -= 1
         return ret
@@ -1542,7 +1538,7 @@ class ThreadedBatchPredictor:
         """Get a single output, but in profile space instead of logits.
 
         :return: The model's predictions.
-        :raise queue.Empty: if you try to get an output when the batcher is empty.
+        :raise IndexError: if you try to get an output when the batcher is empty.
         :rtype: ``tuple[list[PRED_AR_T], typing.Any]``
 
         Same semantics and blocking behavior as
@@ -1552,11 +1548,8 @@ class ThreadedBatchPredictor:
             "configured with produceProfiles=True."
         nextQueueIdx = self._outQueueOrder.pop()
         if self._supervisor.empty(self._outQueues[nextQueueIdx]):
-            if self._inFlight:
-                # There are inputs that have not been processed. Run the batch.
-                self._supervisor.put(self._inQueues[nextQueueIdx], "finishBatch")
-            else:
-                raise queue.Empty("The batcher is empty; cannot getOutputProfile().")
+            # There are inputs that have not been processed. Run the batch.
+            self._supervisor.put(self._inQueues[nextQueueIdx], "finishBatch")
         ret = self._supervisor.get(self._outQueues[nextQueueIdx])
         self._inFlight -= 1
         return ret

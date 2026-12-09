@@ -55,6 +55,14 @@ simple
     is applied in parallel to the outputs of the solo model and the
     results are summed: ``trans = f1(solo) + f2(solo) + ...``
 
+Output
+------
+
+For a description of the outputs, see :py:mod:`trainSoloModel<bpreveal.trainSoloModel>`.
+Note that the ``.keras`` model file on disk is the solo AND transformation model
+concatenated. That is, the input to this model is one-hot-encoded sequence, not the
+output of the solo model.
+
 History
 -------
 

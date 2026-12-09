@@ -35,10 +35,10 @@
     }
 
 <pattern-option> ::=
+    «"short-name" : <string>},»
      "pattern-name" : <string>
-    «"short-name" : <string>}»
-  |  "pattern-names" : [<list-of-string>]
-    «"short-names" : [<list-of-string>]»
+  | «"short-names" : [<list-of-string>],»
+     "pattern-names" : [<list-of-string>]
 
 <vector-or-genome> ::=
     "danRer11" | "hg38" | "dm6" | "mm10" | "sacCer3"

@@ -133,7 +133,8 @@
                         "tol": {"type": "integer"},
                         "tol-light": {"type": "integer"},
                         "ibm": {"type": "integer"},
-                        "wong": {"type": "integer"}
+                        "wong": {"type": "integer"},
+                        "stowers": {"type": "integer"}
                     },
                     "oneOf": [
                         {"required": ["rgb"]},

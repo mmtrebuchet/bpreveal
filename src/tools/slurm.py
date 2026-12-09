@@ -201,7 +201,7 @@ def jobsLocal(config: dict, tasks: list[str], jobName: str, ntasks: int | None =
     scriptFname = config["workDir"] + f"/slurm/{jobName}.zsh"
     with open(scriptFname, "w") as fp:
         fp.write(cmd)
-    # Chmod the file to rwxr--r--.
+    # Chmod the file to add execute perms.
     os.chmod(scriptFname, mode=os.stat(scriptFname).st_mode | S_IEXEC)
     return scriptFname
 
@@ -315,7 +315,8 @@ def writeDependencyScript(config: dict, jobspecs: list[list[str | list[str]]],
         The strings after it are the names of the slurm files that the
         job needs to finish before it can run (i.e., its dependencies).
     :param wholeJobName: The name of the script file to generate (excluding extension)
-    :param baseJobId: If provided, make all jobs be dependencies of this job ID.
+    :param baseJobId: If provided, make all jobs depend on this job ID.
+        (This is useful for adding tasks to an already-running workflow.)
     :param local: Should this be run locally? If so, just write a shell script that runs
         all the jobs, with no slurm dependency stuff.
     :param cancelScript: Name of a script to write that contains commands to

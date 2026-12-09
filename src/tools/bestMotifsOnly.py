@@ -46,7 +46,9 @@ def getParser() -> argparse.ArgumentParser:
     p.add_argument("--metric",
         help="A python expression giving the value that should be used to compare "
              "motif instances to see which one is better. (Beds should use the 'score' "
-             "column to compare.) See man page for examples.",
+             "column to compare.) See man page for examples. The default, 'score', "
+             "is only applicable to bed files. For TSV inputs, you must specify "
+             "your own.",
         default="score")
     p.add_argument("--filter",
         help="Only consider motifs that satisfy this filter. "
@@ -58,10 +60,10 @@ def getParser() -> argparse.ArgumentParser:
         dest="filter",
         type=str)
     p.add_argument("--in-tsv",
-        help="The input file, in TSV format. One of --input-tsv or --input-bed is required",
+        help="The input file, in TSV format. One of --in-tsv or --in-bed is required",
         dest="inTsv")
     p.add_argument("--in-bed",
-        help="The input file, in bed format. One of --input-tsv or --input-bed is required",
+        help="The input file, in bed format. One of --in-tsv or --in-bed is required",
         dest="inBed")
     p.add_argument("--out-bed",
         help="(Optional) The name of the output file, in bed format.",

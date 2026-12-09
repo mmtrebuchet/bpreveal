@@ -42,7 +42,7 @@ will be :math:`37 * f_{\mathrm{target}} * \mu`, where :math:`{\mu}` is the mean 
     \tau &= \begin{cases}
         10 & E \le 1 \\
         2 & E \ge 2
-    \end{cases}
+    \end{cases}\\
     \lambda_{E+1} &=
     \begin{cases}
         \tau \lambda_E & \gamma > \tau \\
@@ -60,13 +60,16 @@ care about counts), exclusive. A normal value would be something like 0.1.)
 aggression parameter :math:`\beta`. :math:`\beta=0` implies no change ever to
 :math:`\lambda`, while :math:`\beta = 1` means that the :math:`\lambda` from
 the last epoch is ignored. The scripts in bpreveal use a :math:`\beta`
-parameter of 0 for the first two epochs, then 0.3. This is currently not
+parameter of 1 for the first two epochs, then 0.3. This is currently not
 user-configurable, but can be edited in
 :py:mod:`callbacks<bpreveal.callbacks>`.
 
 Early in training, :math:`\lambda_E` may be *way* off from
 :math:`\lambda^{\prime\prime}_{E+1}`, and so we clamp :math:`\lambda_{E+1}` to be at most
 a factor of 10 off from :math:`\lambda_E`.
+Additionally, epoch 0 uses the validation losses instead of the training losses for
+:math:`p` and :math:`c` since the first few batches have enormous loss values that
+very quickly quiet down.
 
 ..
     Copyright 2022-2025 Charles McAnany. This file is part of BPReveal. BPReveal is free software: You can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version. BPReveal is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should have received a copy of the GNU General Public License along with BPReveal. If not, see <https://www.gnu.org/licenses/>.

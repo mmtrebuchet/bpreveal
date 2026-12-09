@@ -55,6 +55,7 @@ COLOR_SPEC_T: TypeAlias = \
     dict[Literal["tol-light"], int] | \
     dict[Literal["ibm"], int] | \
     dict[Literal["wong"], int] | \
+    dict[Literal["stowers"], int] | \
     tuple[float, float, float] | \
     tuple[float, float, float, float] | \
     str
@@ -184,6 +185,10 @@ reader.
 
 QUEUE_TIMEOUT: int = 600  # (seconds)
 """How long should a queue wait before crashing?
+
+.. warning::
+    With the deprecation of the CrashQueue class, this constant
+    is not necessary. It will be removed in BPReveal 7.0.0.
 
 In parallel code, if something goes wrong, a queue could stay stuck forever.
 Python's queues have a nifty timeout parameter so that they'll crash if they

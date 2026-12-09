@@ -12,11 +12,6 @@ One of these is used for training, one for validation during training.
 See :py:mod:`prepareTrainingData<bpreveal.prepareTrainingData>` for
 the specification for this file.
 
-The program will produce two outputs, one being a Keras model.
-This model will be used later for prediction and interpretation.
-The other output records the progress of the model during training, and it is
-read in by :py:mod:`makeLossPlots<bpreveal.makeLossPlots>`.
-
 BNF
 ---
 
@@ -127,6 +122,30 @@ max-jitter
     values to prevent over-fitting. Note that you must use the same jitter you
     used when you created your training data file - if you want to try a
     different jitter, you need to re-generate your data hdf5 files.
+
+Output
+------
+
+This program produces two important outputs and one uninteresting one.
+
+<output-prefix>.keras
+    This is the actual model that was trained up. You can load it
+    with :py:func:`loadModel<bpreveal.utils.loadModel>` if you
+    want to play with it directly.
+    If the training stops early (see ``early-stopping-patience``
+    then this model will have weights from the epoch with the best
+    validation loss.
+
+<output-prefix>.history.json
+    This gives you the model performance during training. You can use this
+    with :py:mod:`makeLossPlots<bpreveal.makeLossPlots>` to diagnose
+    your model's behavior.
+
+<output-prefix>.checkpoint.keras
+    This is a checkpoint model that's written every time the loss improves.
+    You can almost always ignore it - it's useful to diagnose
+    when things go horribly wrong during training.
+
 
 Additional information
 ----------------------

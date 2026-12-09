@@ -2,7 +2,7 @@
 """Shape and correctness contracts for ``utils.easyPredict`` and ``utils.easyInterpretFlat``.
 
 Made with an AI tool (Claude Code). Last edited with Claude Code (claude-opus-5-5) on
-2026-12-07, for the multiprocessing patches.
+2026-12-08, to size the prediction tolerances for TF32.
 
 These are the two functions notebooks reach for when they want predictions or contribution
 scores without setting up a config file and a CLI run, and their return *shape* is indexed
@@ -71,6 +71,14 @@ _NUM_TASKS = 2
 _PADDING = (_INPUT_LENGTH - _OUTPUT_LENGTH) // 2
 _OVERLAP_EXTRA = 500      # tiling case where two output windows overlap by 500 bp
 _NUM_SHUFFLES = 20
+
+# Tolerance for two predictions of the same sequence made in different processes or batches.
+# With TF32 on (TF's default on Ampere GPUs) they differ by up to 4.5e-3 relative per base
+# (1.6e-2 reads), and a repeat of the same call differs as much as a different path does.
+# Measured 2026-12-08 on an RTX 3090 Ti with TF 2.22. The mistakes these tests look for
+# (wrong order, wrong window, raw logits instead of a profile) are far larger.
+_ATOL = 1e-3
+_RTOL = 1e-2
 
 # The whole worker takes ~35 s on a GPU. A child that dies makes the worker raise within a
 # second or so (bpreveal.internal.supervisor), but a child that is alive and stuck (a
@@ -332,7 +340,7 @@ class TestEasyFunctions(unittest.TestCase):
                          (_OUTPUT_LENGTH, _NUM_TASKS))
         np.testing.assert_allclose(self.results["singleProfile"],
                                    self.results["listProfiles"][0],
-                                   atol=1e-3, rtol=1e-5)
+                                   atol=_ATOL, rtol=_RTOL)
 
     def test_results_follow_input_order(self):
         """Predictions come back in submission order, not completion order.
@@ -344,7 +352,7 @@ class TestEasyFunctions(unittest.TestCase):
         for i in range(3):
             np.testing.assert_allclose(reversedProfiles[2 - i],
                                        self.results["listProfiles"][i],
-                                       atol=1e-3, rtol=1e-5,
+                                       atol=_ATOL, rtol=_RTOL,
                                        err_msg=f"sequence {i} came back out of order")
         # And the three sequences really are distinguishable, so the check above has teeth.
         self.assertGreater(np.max(np.abs(self.results["listProfiles"][0]
@@ -364,7 +372,7 @@ class TestEasyFunctions(unittest.TestCase):
         self.assertEqual(expectedLength, 2 * _OUTPUT_LENGTH)
         parts = self.results["tiledParts"]
         joined = np.concatenate([parts[0], parts[1]], axis=0)
-        np.testing.assert_allclose(tiled, joined, atol=1e-3, rtol=1e-5)
+        np.testing.assert_allclose(tiled, joined, atol=_ATOL, rtol=_RTOL)
 
     def test_overlapping_tiles_are_averaged(self):
         """Where tiles overlap, the batcher averages them in *profile* space.
@@ -384,7 +392,7 @@ class TestEasyFunctions(unittest.TestCase):
         counts[:_OUTPUT_LENGTH] += 1
         expected[_OVERLAP_EXTRA:_OVERLAP_EXTRA + _OUTPUT_LENGTH] += right
         counts[_OVERLAP_EXTRA:_OVERLAP_EXTRA + _OUTPUT_LENGTH] += 1
-        np.testing.assert_allclose(over, expected / counts, atol=1e-3, rtol=1e-5)
+        np.testing.assert_allclose(over, expected / counts, atol=_ATOL, rtol=_RTOL)
         # The overlap really was averaged, not overwritten by one of the two tiles.
         overlapRegion = slice(_OVERLAP_EXTRA, _OUTPUT_LENGTH)
         self.assertGreater(
@@ -400,7 +408,7 @@ class TestEasyFunctions(unittest.TestCase):
         """
         np.testing.assert_allclose(self.results["listProfiles"],
                                    self.results["directProfiles"],
-                                   atol=1e-3, rtol=1e-5)
+                                   atol=_ATOL, rtol=_RTOL)
         self.assertEqual(self.results["directProfileDtype"][0], "float32")
 
     def test_interpret_flat_hypothetical_shapes(self):

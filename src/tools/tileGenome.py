@@ -12,18 +12,19 @@ def getParser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         description="Little tool to generate regions that tile the genome, "
                     "excluding a set of regions that you specify.")
-    ap.add_argument("--genome", help="The fasta-format genome file to tile.")
-    ap.add_argument("--allow-chrom",
+    ap.add_argument("--genome", help="The fasta-format genome file to tile.", required=True)
+    chromGroup = ap.add_mutually_exclusive_group(required=True)
+    chromGroup.add_argument("--allow-chrom",
         help="A chromosome to allow in your tiled set. "
              "May be given multiple times.",
         action="append",
         dest="allowChrom")
-    ap.add_argument("--all-chroms", help="Instead of listing the chromosomes "
-                    "to use, use all of the chromosomes in the genome. "
-                    "Cannot be used with --allow-chrom.",
-                    action="store_true", dest="allChroms")
+    chromGroup.add_argument("--all-chroms", help="Instead of listing the chromosomes "
+                            "to use, use all of the chromosomes in the genome. "
+                            "Cannot be used with --allow-chrom.",
+                            action="store_true", dest="allChroms")
     ap.add_argument("--output-length", help="The width of the output regions.",
-                    type=int, dest="outputLength")
+                    type=int, dest="outputLength", required=True)
     ap.add_argument("--input-length", help="The width of the model input.",
                     type=int, dest="inputLength", required=True)
 
@@ -36,7 +37,8 @@ def getParser() -> argparse.ArgumentParser:
         help="Gap in bp between the end of one output window and the start of the next. "
              "0 tiles contiguously; negative values overlap (must be > -output-length).",
         type=int, required=True)
-    ap.add_argument("--output-bed", help="The bed file that will be written.", dest="outputBed")
+    ap.add_argument("--output-bed", help="The bed file that will be written.", dest="outputBed",
+                    required=True)
     ap.add_argument("--blacklist",
         help="A bed file of regions to exclude. May be given multiple times.",
         action="append")

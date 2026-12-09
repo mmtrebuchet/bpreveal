@@ -4,26 +4,31 @@ import argparse
 import numpy as np
 import numpy.typing as npt
 import h5py
+import bpreveal.internal.files as bprfiles
 from bpreveal.internal.constants import IMPORTANCE_T, IMPORTANCE_AR_T, PRED_AR_T, PRED_T
 
 
 def shiftPisa(dats: IMPORTANCE_AR_T, offset: int) -> IMPORTANCE_AR_T:
-    """Shift a (2D) PISA array."""
+    """Shift a (numRegions, receptiveField, NUM_BASES) PISA array diagonally."""
     newDats = np.zeros(dats.shape, dtype=IMPORTANCE_T)
-    if offset >= 0:
+    if offset > 0:
         newDats[:-offset, offset:] = dats[offset:, :-offset]
-    else:
+    elif offset < 0:
         newDats[-offset:, :offset] = dats[:offset, -offset:]
+    else:
+        newDats[:] = dats[:]
     return newDats
 
 
 def shiftPredictions(preds: PRED_AR_T, offset: int) -> PRED_AR_T:
     """Shift an array of predictions."""
     ret = np.zeros(preds.shape, dtype=PRED_T)
-    if offset >= 0:
+    if offset > 0:
         ret[:-offset] = preds[offset:]
-    else:
+    elif offset < 0:
         ret[-offset:] = preds[:offset]
+    else:
+        ret[:] = preds[:]
     return ret
 
 
@@ -80,15 +85,18 @@ def doShift(pisaFnames: list[str], shifts: list[int], outFname: str) -> None:
     """Actually apply the shift.
 
     :param pisaFnames: The names of the hdf5-format files to shift.
-    :param shifts: The integer shift amounts.
+    :param shifts: The integer shift amounts, one per file. One of them may be 0, but not
+        all of them.
     :param outFname: The name of the (single) hdf5-format file to write.
+    :raise ValueError: If every shift is 0.
     """
+    if all(s == 0 for s in shifts):
+        raise ValueError("At least one shift must be nonzero.")
     pisaFps = [h5py.File(x, "r") for x in pisaFnames]
     with h5py.File(outFname, "w") as outFp:
         # Load up the data that doesn't change.
         for fieldName in ("chrom_names", "chrom_sizes", "coords_chrom",
-                        "coords_base", "descriptions", "description_index",
-                        "head_id", "task_id", "sequence"):
+                        "coords_base", "descriptions", "sequence"):
             if fieldName in pisaFps[0]:
                 fieldDset = pisaFps[0][fieldName]
                 fieldAr = np.array(fieldDset)
@@ -100,6 +108,15 @@ def doShift(pisaFnames: list[str], shifts: list[int], outFname: str) -> None:
                                     compression=fieldDset.compression,
                                     chunks=fieldDset.chunks,
                                     dtype=fieldDset.dtype)
+        # The inputs' metadata groups aren't copied. Record where this file came from.
+        sourceConfigs = []
+        for fp in pisaFps:
+            if "metadata" in fp:
+                sourceConfigs.append(str(fp["metadata"].attrs.get("config", "")))
+            else:
+                sourceConfigs.append("")
+        bprfiles.addH5Metadata(outFp, input_files=str(pisaFnames), shifts=str(shifts),
+                               source_configs=str(sourceConfigs))
 
         # Now actually do the shifting work.
         shiftedDats = np.zeros(pisaFps[0]["shap"].shape)

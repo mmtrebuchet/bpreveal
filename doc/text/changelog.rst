@@ -16,7 +16,7 @@ BPReveal 5.3.0, 2026-10-29
 DEPRECATIONS:
     * lossWeights was from a time before adaptive loss weighting. It is invalid
       on .keras-style models and will be removed in 6.0.
-    * :py:mod:`CrashQueue<bpreveal.internal.CrashQueue>` was an old hack for
+    * :py:mod:`CrashQueue<bpreveal.internal.crashQueue>` was an old hack for
       deadlocks in multiprocessing. With the top-level fixes it is now unnecessary
       and has been deprecated, slated for removal in 7.0.0.
 
@@ -33,14 +33,19 @@ BREAKING CHANGES:
       backward compatibility with corruptors that were designed before 5.3.0.
     * The sorting logic for corruptors no longer alphabetizes the insertions at one locus,
       because that made it impossible to describe certain multi-base insertions.
-    * If you're using random sequences in your :py:class:`Organism<bpreveal.gaOptimize.Organism>`s,
+    * If you're using random sequences in your
+      :py:class:`Organism<bpreveal.gaOptimize.Organism>`\ s,
       the ``randomSequence`` argument is now keyword-only.
     * It is an error to use slice-width parameters for PISA plots and graphs that go
       beyond the edge of your PISA data. (Was previously a warning.)
     * prepareBed had a confusing ``start`` resize mode. It has been removed because it
       never worked the way you thought it would.
     * Several schemas were tightened. If you get validation errors, your schemas were
-      wrong to start with, the code is just informing you of that fact.
+      wrong to start with, the code is just informing you of that fact. Similarly,
+      several command-line flags that were supposed to be mutually exclusive now
+      actually are.
+    * :py:mod:`metrics<bpreveal.metrics>` behaves correctly when you have very
+      few regions.
 
 ENHANCEMENTS:
     * Added support for storing the names of regions when you run ``interpretFlat``
@@ -48,40 +53,41 @@ ENHANCEMENTS:
       ``description`` feature when making PISA plots to extract a single region
       from an h5 file that was generated from a bed containing many (differently-named)
       regions. The :py:func:`loadPisa<bpreveal.utils.loadPisa>` function gained a
-      ``descriptions`` optional argument.
+      ``description`` optional argument.
     * Prediction h5 files used to have a dataset called ``coords_stop`` whereas
       interpretation called it ``coords_end``. Now both files have both datasets
       so you don't have to remember which is which. (``coords_stop`` is a hardlink
       to ``coords_end`` so it doesn't take any additional space.) The repo now consistently
       refers to the last base in a region as ``end``.
-    * ushuffle was rewritten (by claude) in Fortran and it's no longer uses
+    * ushuffle was rewritten (by claude) in Fortran and it no longer uses
       global state so it's thread-safe. This did change the RNG, so the generated
       shuffles won't be identical with previous ones.
-    * py:func:`writeBigwig<bpreveal.utils.writeBigwig>` now accepts both 1D (shape ``(N,)``)
+    * :py:func:`writeBigwig<bpreveal.utils.writeBigwig>` now accepts both 1D (shape ``(N,)``)
       and 2D (shape ``(N,1)``) input data.
     * shiftPisa now checks to make sure that the two pisa h5s you're merging are actually from
       the same coordinates.
     * Claude wrote like a billion tests, they are now committed to the repo in the test/ directory.
-      To run them, there's a script at ``etc/runTest.py`` for you.
+      To run them, there's a script at ``etc/runTests.py`` for you.
     * I've redone some of the parallel messiness so that programs don't hang when their
       children die. The parent program also won't exit successfully if an error occurs
       in a child process, so slurm can consistently tell if a job failed.
+    * There's now an official Stowers color scheme.
 
 BUG FIXES:
     * Fixed documentation to reflect the actual behavior of insertions at the same site as a SNP.
     * Fixed the implementation of start-preserving resizing to actually preserve the start position.
     * Fixed the rgba tuple parseSpec method accidentally flipping the green and blue channels.
     * Fixed a missing library directory in the tensorflow install process because of course tensorflow broke things again.
-    * Added a throttle to the threaded batcher so that it doesn't get bogged down when given a very large number of sequences to predict.
+    * The threaded batcher won't get bogged down when given a very large number of sequences to predict.
     * Removed a lingering fromstring call that broke bedUtils.
     * The :py:mod:`tools.slurm<bpreveal.tools.slurm>` module now adds execute
       permissions to generated shell scripts.
     * kmer-preserving shuffles now work correctly if your OHE sequence includes all-zero
-      bases (i.e., Ns).
+      bases or your string sequence contains Ns.
     * makePisaFigure now believes in PDF files.
     * Several fixes to color-spec logic, particularly enabling matplotlib-style strings.
-    * The right-end trim point for motifs had an off-by-one that made all motif instances
-      one base too long.
+    * The right-end trim point for motifs had an off-by-one that made some motif instances
+      one base too long in logo plots (actual scan results are unchanged).
     * motifAddQuantiles no longer duplicates existing columns if run on a previously-analyzed file.
     * H5BatchGenerator now checks that the input data are actually the size you say they are.
     * makePisaFigure now actually checks that your config json is valid.
@@ -89,7 +95,7 @@ BUG FIXES:
       you try to use them, previously it silently ignored them.
     * shapToNumpy has long claimed that it wrote compressed numpy arrays.
       It was reminded that it actually had to do the compressing part.
-    * importing disableTensorflowLogging no longer silences `all` Python warnings.
+    * importing disableTensorflowLogging no longer silences *all* Python warnings.
     * lengthCalc was informed that mutually exclusive arguments means that you can't just
       pick your favorite argument if the user supplies both - you have to raise an error.
 
@@ -292,7 +298,7 @@ BUG FIXES:
     * Added a check to make sure that the slices applied to PISA plots are valid,
       previously a partial plot could be displayed if you sliced beyond the end of the
       PISA data. This emits an error message, but does not crash to maintain backwards
-      compatibility. This will become a crash in 6.0.
+      compatibility. This will become a crash in 6.0 (Pushed up to 5.3.0).
     * The Keras race condition when loading a model was fixed upstream, and so I have
       removed the hacked solution from the BPReveal side.
     * Set pisa plots to always display whole pixels on the edge instead of the previous
@@ -335,7 +341,7 @@ BPReveal 5.0.0, 2024-09-25
 
 BREAKING CHANGES:
     * The default value of ``correct-receptive-field`` in interpretPisa
-      is now ``true``. It still issues a warning if you don't set it.
+      is now ``true``. It still issues an info message if you don't set it.
     * ``dumpModiscoSeqlets`` was removed.
     * The shap code was further trimmed down. The BPReveal shap code is really
       not intended for non-BPReveal models and you should use full-blown
@@ -503,7 +509,7 @@ ENHANCEMENTS:
       differently-named motifs that map to one locus.
     * Updated the shap code to use the latest from upstream. This is in preparation
       for eventually making it compatible with TensorFlow 2.16.
-    * The :py:mod:`plots<bpreveal.tools.plots>` module is being re-worked and polished
+    * The ``tools.plots`` module is being re-worked and polished
       and it will eventually be moved to the main BPReveal repository.
 BUG FIXES:
     * Fixed a CSS bug that made weird ligatures appear on the readthedocs page.
@@ -680,7 +686,7 @@ BREAKING CHANGES:
 
 NEW FEATURES:
     * Added a feature to
-      :py:mod:`makePredictionsFasta<bpreveal.makePredictionsFasta>` where you
+      :py:mod:`makePredictionsFasta<bpreveal.makePredictions>` where you
       can specify a bed file and a genome. If you do, then the coordinate
       information from that bed will be saved in the output h5 and you can use
       :py:mod:`predictToBigwig<bpreveal.predictToBigwig>` with it. Added the
@@ -699,14 +705,14 @@ ENHANCEMENTS:
     * Automated the testing of schemas. The runTests.py script will
       automatically go through all the test cases.
     * Added new arguments to
-      :py:func:`utils.loadChromSizes<bpreveal.utils.loadChromSizes`. These let
+      :py:func:`utils.loadChromSizes<bpreveal.utils.loadChromSizes>`. These let
       you pass in things other than a ``chrom.sizes`` file name. You can now
       provide a genome fasta, a bigwig, and a bunch of other things.
 
 
 BUG FIXES:
     * The dummy progress bar for an int passed to
-      :py:func:`utils.wrapTqdm<bpreveal.utils.wrapTqdm>` returned the dummyPbar
+      :py:func:`logUtils.wrapTqdm<bpreveal.logUtils.wrapTqdm>` returned the dummyPbar
       *class*, not an *object*. This has been fixed.
 
 CONTRIBUTORS:
@@ -734,7 +740,7 @@ ENHANCEMENTS:
     * Lots of enhancements to the pisa plotting tools!
 
 BUG FIXES:
-    * :py:mod:`makePredictionsFasta<bpreveal.makePredictionsFasta>` used a
+    * :py:mod:`makePredictionsFasta<bpreveal.makePredictions>` used a
       non-iterable tqdm object as an iterable in a loop. This has been fixed.
 
 Version 4.0.0, 2024-01-10
@@ -761,7 +767,7 @@ DEPRECATIONS:
     * The old json format for prepareBed has produced a warning since 3.3.1. It
       will be an error in 5.0.0
     * Using an old-style importance score hdf5 (with string chromosome names)
-      is now a warning, and will become an error in 6.0.0.
+      is now a warning, and will become an error in 7.0.0.
 
 
 ENHANCEMENTS:
@@ -951,7 +957,7 @@ Version 3.3.1, 2023-08-30
 ENHANCEMENTS:
     * Added a "heads" section to prepareBed.py json files. This lets you
       combined multiple bigwigs just as you do for the final model. The old
-      "bigwigs" section is now deprecated, and will be removed in BPReveal 5.0.
+      "bigwigs" section is now deprecated, and will be removed in BPReveal 6.0.
       Previously, if you had a two-task head, prepareBed.py would reject any
       region where *either* of those tasks was outside of your counts limits.
       The new version adds the bigwigs in each head together before doing the

@@ -1869,16 +1869,29 @@ Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% aft
 - **Numerical tolerances.** Never assert bit-exact model output, and don't contort a test to
   keep the arithmetic identical. Size model-output tolerances for ~1e-3 *relative* noise
   (TF32 now, and the PyTorch port later), with an `rtol` term, because logits reach |137|
-  in transformation and combined models. Currently `test_model_predictions` uses
-  `atol=2e-2, rtol=1e-3`, and the PISA-vs-makePredictions alignment check in
-  `test_pipeline_smoke` uses `atol=2e-2`.
+  in transformation and combined models. Currently:
+  - `test_model_predictions` uses `atol=2e-2, rtol=1e-3`;
+  - the PISA-vs-makePredictions alignment check in `test_pipeline_smoke` uses `atol=2e-2`;
+  - `utils/test_easy_functions` compares profiles (reads per base) with
+    `atol=1e-3, rtol=1e-2`.
+
+  How to size them:
   - Measure spread across *separate processes* and different batch shapes, with TF32 on.
   - For stochastic quantities (SHAP with N shuffles, short training runs), assert a range
     derived from several observed runs.
   - State in the docstring what was measured.
-  - Reference measurements on an RTX 3090 Ti: the four `.keras` demo models move ≤3.1e-5
-    with TF32 toggled, the old `yeast_mnase_residual.model` moves 5.7e-3, and a batch-shape
-    change alone moved logits by up to 3e-5.
+
+  Reference measurements on an RTX 3090 Ti:
+  - On TF 2.20 / Python 3.12, the four `.keras` demo models moved ≤3.1e-5 with TF32
+    toggled, the old `yeast_mnase_residual.model` moved 5.7e-3, and a batch-shape change
+    alone moved logits by up to 3e-5.
+  - On TF 2.22 / Python 3.14 (2026-12-08), with TF32 on, `solo_0.75` profiles differ
+    between separate easyPredict calls (or batch shapes) by up to 4.5e-3 relative per base.
+    A repeat of the identical call differs as much. With `NVIDIA_TF32_OVERRIDE=0` the
+    difference is ≤3.2e-5.
+  - Per base, TF32 noise in profile space can therefore exceed 1e-3 relative. Charles
+    judged a 1e-2 relative tolerance acceptable for profile comparisons, because the
+    models themselves are far less precise than that.
 
 ## Known gaps
 

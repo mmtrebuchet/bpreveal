@@ -23,11 +23,6 @@ the genome) and ``demoData/abf1.bed``: the Abf1 sites on chrI and chrIII, widene
 form the blacklist (split into two files to exercise repeated ``--blacklist``). The window
 sizes are the demo model's (3092 -> 1000).
 
-Not tested here because it is a bug (reported 2026-11-12; held back until fixed):
-``--genome``, ``--output-length`` and ``--output-bed`` are not required and have no defaults.
-Leaving out either of the first two ends in a TypeError; leaving out ``--output-bed`` writes
-the tiles to a pybedtools temporary file and exits 0.
-
 Run with::
 
     python -m unittest -v tools.test_tileGenome   # from test/unit
@@ -230,12 +225,12 @@ class TestTileGenome(unittest.TestCase):
             self.assertEqual(chromTiles[0], edge + _PAD)
 
     def test_required_options_are_enforced(self) -> None:
-        """Leaving out --input-length, --chrom-edge-boundary or --spacing is a usage error."""
+        """Leaving out any option that has no default is a usage error (exit status 2)."""
         out = os.path.join(self.tmpdir, "missingOption.bed")
         full = {"--genome": _GENOME, "--input-length": str(_INPUT_LENGTH),
                 "--output-length": str(_OUTPUT_LENGTH), "--chrom-edge-boundary": str(_EDGE),
                 "--spacing": "0", "--output-bed": out}
-        for missing in ("--input-length", "--chrom-edge-boundary", "--spacing"):
+        for missing in full:
             with self.subTest(missing=missing):
                 args = [x for opt, val in full.items() if opt != missing for x in (opt, val)]
                 proc = subprocess.run([sys.executable, _TOOL, "--all-chroms"] + args,
@@ -244,6 +239,23 @@ class TestTileGenome(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2)
                 self.assertIn(f"the following arguments are required: {missing}",
                               proc.stderr)
+                self.assertFalse(os.path.exists(out))
+
+    def test_chromosome_options_are_required_and_exclusive(self) -> None:
+        """Exactly one of --allow-chrom and --all-chroms: neither or both is a usage error."""
+        out = os.path.join(self.tmpdir, "chromOptions.bed")
+        common = ["--genome", _GENOME, "--input-length", str(_INPUT_LENGTH), "--output-length",
+                  str(_OUTPUT_LENGTH), "--chrom-edge-boundary", str(_EDGE), "--spacing", "0",
+                  "--output-bed", out]
+        for chromArgs, message in (
+                ([], "one of the arguments --allow-chrom --all-chroms is required"),
+                (["--all-chroms", "--allow-chrom", "chrI"], "not allowed with argument")):
+            with self.subTest(chromArgs=chromArgs):
+                proc = subprocess.run([sys.executable, _TOOL] + common + chromArgs,
+                                      capture_output=True, text=True, check=False,
+                                      timeout=_TIMEOUT)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(message, proc.stderr)
                 self.assertFalse(os.path.exists(out))
 
 

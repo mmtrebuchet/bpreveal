@@ -25,9 +25,9 @@ them. A third file skips 50 bases in the middle, like a bed-based run over two r
 fourth relabels its second half as chrIII, to exercise the chromosome-change mask.
 ``demoData/sacCer3.fa`` checks the sequence frame.
 
-Not tested here because they are bugs (reported 2026-11-12; held back until fixed):
-a shift of 0 crashes; ``--mnase`` on files without coordinates leaves the first 80 and
-last 79 rows filled with half of one strand's data instead of masking them.
+Not tested here because it is a bug (reported 2026-11-12; held back until fixed):
+``--mnase`` on files without coordinates leaves the first 80 and last 79 rows filled with
+half of one strand's data instead of masking them.
 
 Run with::
 
@@ -44,6 +44,8 @@ import unittest
 import h5py
 import numpy as np
 import pysam
+
+from bpreveal.tools import shiftPisa
 
 import suiteSetup
 
@@ -245,6 +247,26 @@ class TestShiftPisa(unittest.TestCase):
             np.testing.assert_array_equal(out["sequence"][r],
                                           _oneHot(self.chromSeq[start:start + _RF]))
 
+    def test_output_records_its_inputs(self) -> None:
+        """The output's ``metadata`` group records the input file, shift and input config.
+
+        The config is the ``config`` attribute of the input's own ``metadata`` group, as
+        interpretPisa writes it.
+        """
+        src = os.path.join(self.tmpdir, "withMetadata_3.h5")
+        shutil.copyfile(self.files["coords", "3"], src)
+        config = '{"heads": "a stand-in for the interpretPisa config"}'
+        with h5py.File(src, "a") as fp:
+            fp.create_group("metadata").attrs["config"] = config
+        out = os.path.join(self.tmpdir, "out_withMetadata_3.h5")
+        _runShiftPisa(["--pisa", src, "--amount", str(_SHIFT3), "--out", out])
+        with h5py.File(out, "r") as fp:
+            attrs = dict(fp["metadata"].attrs)
+        self.assertEqual(attrs["input_files"], str([src]))
+        self.assertEqual(attrs["shifts"], str([_SHIFT3]))
+        self.assertEqual(attrs["source_configs"], str([config]))
+        self.assertIn("bpreveal_version", attrs)
+
     def test_without_coordinates_single_file_gives_same_scores(self) -> None:
         """A fasta-style file (no coords) shifts the same; rows off the end stay zero."""
         withCoords = self._shift("coords", "3", _SHIFT3)
@@ -344,6 +366,43 @@ class TestShiftPisa(unittest.TestCase):
         before = np.corrcoef(in3[rows, cols].ravel(), in5[rows, cols].ravel())[0, 1]
         self.assertGreater(after, 0.75)
         self.assertLess(before, 0.3)
+
+    def test_zero_amount_is_refused(self) -> None:
+        """--amount 0 exits with an error and writes no output file."""
+        out = os.path.join(self.tmpdir, "out_zero.h5")
+        proc = subprocess.run([sys.executable, _SHIFT_PISA, "--pisa", self.files["coords", "3"],
+                               "--amount", "0", "--out", out], capture_output=True, text=True,
+                              check=False, timeout=_TIMEOUT)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("At least one shift must be nonzero.", proc.stderr)
+        self.assertFalse(os.path.exists(out))
+
+    def test_one_zero_shift_next_to_a_nonzero_one(self) -> None:
+        """Shifts [0, -80] in doShift: the 3' file as it is, averaged with the shifted 5' file.
+
+        Rows and columns where the shifted 5' file has no data are masked, as in --mnase.
+        All-zero shifts raise ValueError before any file is opened.
+        """
+        f3, f5 = self.files["coords", "3"], self.files["coords", "5"]
+        outF = os.path.join(self.tmpdir, "out_zero_and_minus80.h5")
+        with self.assertRaises(ValueError):
+            shiftPisa.doShift([f3, f5], [0, 0], outF)
+        self.assertFalse(os.path.exists(outF))
+        shiftPisa.doShift([f3, f5], [0, _SHIFT5], outF)
+        out = _load(outF)
+        e3, p3, s3 = _expectedShift(_load(f3), self.bases, 0)
+        e5, p5, s5 = _expectedShift(_load(f5), self.bases, _SHIFT5)
+        both = (s3 >= 0) & (s5 >= 0)
+        self.assertEqual(np.flatnonzero(both).tolist(), list(range(-_SHIFT5, _NUM_ROWS)))
+        exp = np.zeros_like(e3)
+        cols = slice(0, _RF + _SHIFT5)  # columns where both files have data
+        exp[both, cols] = (e3[both, cols] + e5[both, cols]) / 2
+        # The average is rounded to float16 when it is stored.
+        np.testing.assert_allclose(out["shap"], exp, rtol=1e-3, atol=1e-7)
+        self.assertFalse(np.any(out["shap"][~both]))
+        np.testing.assert_allclose(out["input_predictions"][both],
+                                   (p3[both] + p5[both]) / 2, rtol=1e-6)
+        self.assertFalse(np.any(out["input_predictions"][~both]))
 
 
 load_tests = suiteSetup.subprocessLoadTests(tags={"slow"})

@@ -209,7 +209,7 @@ class Organism:
     If a random sequence is provided, then the ``getSequence`` method will use that
     sequence to draw bases to use when a ``r`` corruptor is found. This object will
     set its internal rng state based on the ``randomSequence`` parameter, so two
-    ``Organism``s with the same ``randomSequence`` will, if they both have random
+    ``Organism``\ s with the same ``randomSequence`` will, if they both have random
     corruptors at the same location, always insert the same random sequence.
     To avoid this, you can provide a different ``randomSequence`` to each
     organism, or you can set this objects ``rng`` attribute to a Random object

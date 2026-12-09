@@ -1,4 +1,9 @@
-"""A multiprocessing queue class that clears out the queue if an exception is raised."""
+"""A multiprocessing queue class that clears out the queue if an exception is raised.
+
+.. warning::
+    This class is deprecated and not used anywhere. It will be removed in 7.0.0.
+
+"""
 import multiprocessing as mp
 from typing import Any
 import queue
@@ -27,6 +32,7 @@ class CrashQueue:
 
     def __init__(self, maxsize: int = -1,
                  timeout: float = QUEUE_TIMEOUT):
+        logUtils.warning("The CrashQueue class is deprecated and will be removed in 7.0.0.")
         if maxsize > 0:
             self.q = mp.Queue(maxsize)
         else:

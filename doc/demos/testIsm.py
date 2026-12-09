@@ -21,8 +21,8 @@ def minmaxMetric(headID: int, taskID: int) -> Callable:
 
 def makeShuffler(startPt, stopPt):
     def shuffler(seq: ONEHOT_AR_T, pos: int) -> list[ONEHOT_AR_T]:
-        if pos < startPt or pos > stopPt:
-            # Don't bother explaining bases that are way far away from the output.
+        if pos < startPt or pos >= stopPt:
+            # Only explain bases in range(startPt, stopPt), the output window.
             return []
         seqs = [np.copy(seq) for _ in range(4)]
         [np.random.shuffle(s) for s in seqs]

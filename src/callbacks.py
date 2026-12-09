@@ -758,6 +758,8 @@ def getCallbacks(earlyStop: int, outputPrefix: str, plateauPatience: int, heads:
     :param earlyStop: The ``early-stopping-patience`` from the config file.
     :param outputPrefix: The ``output-prefix`` for the model, including directory.
     :param plateauPatience: The ``learning-rate-plateau-patience`` from the config file.
+        Once the model has gone for this many epochs without improving, the learning
+        rate is halved.
     :param heads: The heads list for your model, to which adaptive loss λ tensors
         have been added.
     :param trainBatchGen: The batch generator for training. Just used to see how many
@@ -773,6 +775,8 @@ def getCallbacks(earlyStop: int, outputPrefix: str, plateauPatience: int, heads:
         with downstream tools.
     EarlyStopping
         Stop training if the validation loss hasn't improved for a while.
+        If this triggers, the model's weights will be restored to the ones
+        that gave the best validation loss.
     ModelCheckpoint
         Write a checkpoint file every time the validation loss improves.
     ReduceLROnPlateau

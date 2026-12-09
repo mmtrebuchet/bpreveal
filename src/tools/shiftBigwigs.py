@@ -30,7 +30,12 @@ def scanBigwigs(bwFname1: str, bwFname2: str, outFname: str) -> None:
 
 
 def doShift(bwFnames: list[str], shifts: list[int], outFname: str) -> None:
-    """Actually shift the files."""
+    """Actually shift the files.
+
+    :raise ValueError: If every shift is 0. (One shift of 0 next to a nonzero one is fine.)
+    """
+    if all(s == 0 for s in shifts):
+        raise ValueError("At least one shift must be nonzero.")
     bws = [pyBigWig.open(x) for x in bwFnames]
     bwOut = pyBigWig.open(outFname, "w")
     bwChroms = bws[0].chroms()
@@ -42,10 +47,12 @@ def doShift(bwFnames: list[str], shifts: list[int], outFname: str) -> None:
         for i, bw in enumerate(bws):
             s = shifts[i]
             d = np.nan_to_num(bw.values(chromName, 0, bwChroms[chromName]))
-            if s >= 0:
+            if s > 0:
                 datOut[s:] += d[:-s]
-            else:
+            elif s < 0:
                 datOut[:s] += d[-s:]
+            else:
+                datOut += d
         if np.max(shifts) > 0:
             datOut[:np.max(shifts)] = 0
         if np.min(shifts) < 0:
@@ -66,11 +73,12 @@ def getParser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--bw5", help="The first (5') bigwig file.")
     parser.add_argument("--bw3", help="The second (3') bigwig file.")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
         "--scan",
         help="Measure the cross-correlation between the bigwigs and display a plot.",
         action="store_true")
-    parser.add_argument(
+    mode.add_argument(
         "--mnase",
         help="Shift the 5' data 80 bp and the 3' data 79 bp toward the fragment "
              "midpoint (the shift recommended for MNase).",

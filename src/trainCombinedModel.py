@@ -38,6 +38,26 @@ input-length
     config file, the sequence input to the solo model will automatically be
     cropped down to match.
 
+Output
+------
+
+This program generates four outputs. For the history json and checkpoint file,
+see the descriptions at :py:mod:`trainSoloModel<bpreveal.trainSoloModel>`.
+(FYI, the checkpoints are the combined model, not the residual one.)
+
+The other two outputs are two ``keras`` model files:
+
+<output-prefix>_combined.keras
+    This is the combined model that should reproduce the experimental data.
+    It has one sequence input and runs that sequence through the
+    transformation and residual models. This is the model that is actually
+    being trained.
+
+<output-prefix>_residual.keras
+    This is the residual model, the part that had to be added to
+    the transformation model to make outputs that match the training data.
+    This is probably the one you'll want to use down the line.
+
 HISTORY
 -------
 

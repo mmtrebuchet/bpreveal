@@ -104,7 +104,7 @@ tolLight: tuple[RGB_T, ...] = _toFractions(tolLightRgb)
 """
 
 
-stowersRgb = {
+_stowersRgb = {
     "Stowers Indigo": (10, 3, 44),
     "Stowers Green (light backgrounds)": (1, 167, 95),
     "Dark Purple": (65, 49, 113),
@@ -122,7 +122,15 @@ stowersRgb = {
     "Black": (0, 0, 0),
 }.values()
 
-stowers: tuple[RGB_T, ...] = _toFractions(tuple(stowersRgb))
+stowers: tuple[RGB_T, ...] = _toFractions(tuple(_stowersRgb))
+"""The official color scheme of the Stowers Institute.
+
+.. image:: ../../doc/presentations/stowers.png
+
+:type: tuple[:py:class:`RGB_T<bpreveal.internal.constants.RGB_T>`, ...]
+
+:meta hide-value:
+"""
 
 defaultProfile: COLOR_SPEC_T = {"tol": 0}
 """The default color for profile plots. It's tol[0].
@@ -260,6 +268,8 @@ def parseSpec(  # pylint: disable=too-many-return-statements
             return ibm[num]
         case {"wong": num}:
             return wong[num]
+        case {"stowers": num}:
+            return stowers[num]
         case str():
             return mplcolors.to_rgb(colorSpec)
         case _:
