@@ -314,7 +314,7 @@ Returns a **tuple**: `(combined_model, residual_model, readyBiasHeads)`
 - Auto-cropdown (added in 3.2.0): a `Cropping1D((residualIn − biasIn)/2)` named
   `auto_crop_input_tensor` is **always** inserted in front of the bias (transformation) model,
   even when the crop is 0. The difference must be even and ≥ 0. The bias model sits nested
-  as a layer named `transformation_model`.
+  as a layer named `transformation_model`, called with a bare tensor (gotcha 26).
 - Profile: `Add` (`combined_add_profile_<head>`) of bias logits + residual logits.
 - Per head, `use-bias-counts`:
   - `True` → `CountsLogSumExp` layer adds bias logcounts + residual logcounts
@@ -1056,6 +1056,23 @@ had to work around one say so in their docstrings.
 25. **`tools/lossWeights` counts λ twice.** The logged counts loss is already λ·MSE, so
     `--prev-weight` scaling is wrong and `newWeight` is λ× too small. The pip entry point is
     also `main` (3 arguments), so it crashes; `bin/lossWeights` works.
+
+26. **Keras 3 input structure.** A single-input Keras 3 model records its input either bare
+    or as a one-element list, and keeps that form when saved. Keras warns "The structure of
+    `inputs` doesn't match the expected structure" when a call doesn't match, except that a
+    list-input model called with a bare *tensor* is wrapped silently (a bare NumPy array
+    still warns). Keras 3.16 checks this, and 3.13 has the same code.
+    - `soloModel` builds a bare input, and Keras 3.16 saves it bare. Keras 3.3.3 saved it as
+      a list, so the demoData `.keras` models (all 3.3.3) are list-input and hide bare-input
+      problems. `combinedModel`'s own input is a list (`residualModel.inputs`).
+    - Where BPReveal calls models: the ISM explainer is built from `model.inputs[0]` and gets
+      bare arrays; `TFDeepExplainer` builds its model from the list of inputs and calls it
+      with a list; `combinedModel` calls the nested bias model with a bare tensor, which
+      works for both forms.
+    - A saved combined model stores how it calls its nested bias model. One that stored a
+      list call on a bare-input transformation model warns whenever it runs: in training,
+      prediction and interpretation.
+    - Tests for this need freshly trained models; the demoData ones can't show it.
 
 Other notable open bugs from that review:
 - interpretFlat with only `counts-h5` raises `KeyError: 'profile-h5'`.
