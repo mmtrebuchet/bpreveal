@@ -366,7 +366,9 @@ def combinedModel(inputLength: int, outputLength: int, numFilters: int,
     croppedInputLayer = klayers.Cropping1D(cropFlankSize,
                                            name="auto_crop_input_tensor")\
                                         (inputLayer[0])  # noqa  # type:ignore
-    readyBiasHeads = biasModel([croppedInputLayer])
+    # A bare tensor, not a list: Keras 3 accepts it whether the bias model's input was saved
+    # bare or as a one-element list, but warns every time a bare-input model gets a list.
+    readyBiasHeads = biasModel(croppedInputLayer)
 
     logUtils.debug("Bias heads")
     logUtils.debug(readyBiasHeads)

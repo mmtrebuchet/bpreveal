@@ -271,12 +271,14 @@ class TFDeepExplainer:
 
         assert len(model) == 2, \
             "When a tuple is passed it must be of the form (inputs, outputs)"
+        # run() always calls self.model with a list, so build it from the list of inputs.
+        # Built from a bare input tensor, it would make Keras 3 warn on every call.
         if useOldKeras:
             import tf_keras
-            self.model = tf_keras.Model(model[0], model[1])
+            self.model = tf_keras.Model(self.model_inputs, model[1])
         else:
             import keras
-            self.model = keras.Model(model[0], model[1])
+            self.model = keras.Model(self.model_inputs, model[1])
 
         # check if we have multiple inputs
         self.data = data
