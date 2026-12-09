@@ -28,8 +28,8 @@ export BPREVEAL_DIR=/n/projects/cm2363/bpreveal
 
 # -p if you're specifying a path, -n if you're specifying a name.
 # CHANGE the environment name to your own preference.
-export ENV_FLAG=-n
-export ENV_NAME=bpreveal-cerebro
+export ENV_FLAG=-p
+export ENV_NAME=/n/projects/cm2363/public-bpreveal/5.3.0-rc2
 
 # CHANGE this to conda if you don't have mamba installed.
 # (I recommend using mamba; it's way faster.)
