@@ -9,8 +9,8 @@ This program requires just a few libraries. I provide a buildCondaLocal.zsh
 script that you can run on your own machine to automatically build an
 environment, or you can install the dependencies yourself with conda or pip.
 
-python == 3.12
-    This project uses features that were introduced in Python 3.12 heavily, so
+python == 3.14
+    This project uses features that were introduced in Python 3.14, so
     earlier Python versions will not work.
     (Later versions will probably work once Tensorflow supports them.)
 tfmodisco

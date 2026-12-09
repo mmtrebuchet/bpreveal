@@ -46,6 +46,7 @@ BREAKING CHANGES:
       actually are.
     * :py:mod:`metrics<bpreveal.metrics>` behaves correctly when you have very
       few regions.
+    * BPReveal now uses Python 3.14. You will need to rebuild your environment.
 
 ENHANCEMENTS:
     * Added support for storing the names of regions when you run ``interpretFlat``
