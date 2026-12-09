@@ -142,7 +142,8 @@
                         {"required": ["tol"]},
                         {"required": ["tol-light"]},
                         {"required": ["ibm"]},
-                        {"required": ["wong"]}
+                        {"required": ["wong"]},
+                        {"required": ["stowers"]}
                     ],
                     "additionalProperties": false}
             ]

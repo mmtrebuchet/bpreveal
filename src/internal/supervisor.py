@@ -206,11 +206,12 @@ class Supervisor:
 
     def __init__(self, name: str) -> None:
         method = multiprocessing.get_start_method(allow_none=True)
-        if method not in (None, "fork"):
+        if method not in (None, "fork", multiprocessing.get_all_start_methods()[0]):
             # get_start_method(allow_none=True) is None until something fixes the method,
             # and the first use of the default context fixes it to the platform default,
-            # which is fork on Linux with Python 3.12. So any other value means someone
-            # chose it on purpose.
+            # which get_all_start_methods() lists first without fixing anything: fork on
+            # Linux before Python 3.14, forkserver from 3.14 on. So any other value means
+            # someone chose it on purpose.
             logUtils.logFirstN(
                 logUtils.WARNING,
                 f"The multiprocessing start method is set to {method!r}, but BPReveal "

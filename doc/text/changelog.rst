@@ -83,7 +83,7 @@ BUG FIXES:
     * The :py:mod:`tools.slurm<bpreveal.tools.slurm>` module now adds execute
       permissions to generated shell scripts.
     * kmer-preserving shuffles now work correctly if your OHE sequence includes all-zero
-      bases or your string sequence contains Ns.
+      bases.
     * makePisaFigure now believes in PDF files.
     * Several fixes to color-spec logic, particularly enabling matplotlib-style strings.
     * The right-end trim point for motifs had an off-by-one that made some motif instances

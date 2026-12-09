@@ -191,7 +191,7 @@ def stringToCorruptorList(corruptorStr: str) -> list[CORRUPTOR_T]:
 
 
 class Organism:
-    """Represents the set of corruptors that are to be applied to the input sequence.
+    r"""Represents the set of corruptors that are to be applied to the input sequence.
 
     :param corruptors: A list of corruptors that this organism represents.
     :type corruptors: list[:py:data:`~CORRUPTOR_T`]

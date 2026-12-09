@@ -99,9 +99,9 @@ When BPReveal 5.3.0 was released, the following breaking changes occurred:
     that the pool of corruptors isn't big enough to generate a child.
     This used to be an uncaught error, but now the ``mixed`` method returns ``False``.
 12. Quite a lot changed behind the scenes regarding parallelism. Several functions
-    now return different exception types, and BPReveal now forces the use of the
+    now raise different exception types, and BPReveal now forces the use of the
     ``fork`` start method.
-13. py:mod:`shiftBigwigs<bpreveal.tools.shiftBigwigs>` had an off-by-one in its
+13. :py:mod:`shiftBigwigs<bpreveal.tools.shiftBigwigs>` had an off-by-one in its
     ``--mnase`` mode. This has been fixed so that it now matches
     :py:mod:`shiftPisa<bpreveal.tools.shiftPisa>`. ``shiftBigwigs`` also now
     correctly rejects specifying multiple mutually-exclusive command-line flags.

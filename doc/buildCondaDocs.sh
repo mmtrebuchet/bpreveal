@@ -17,7 +17,7 @@ DOC_DIR_NAME=$(dirname -- "${SCRIPT_NAME}" )
 BPREVEAL_DIR=$(dirname -- "${DOC_DIR_NAME}" )
 echo "Installing from directory ${BPREVEAL_DIR}"
 
-PYTHON_VERSION=3.12
+PYTHON_VERSION=3.14
 
 runAndCheck() {
     currentCommand=$@
@@ -46,9 +46,9 @@ runAndCheck ${CONDA_BIN} install --yes -c conda-forge \
     sphinx-argparse conda-build numpy matplotlib h5py scipy \
     gfortran gxx_linux-64 meson
 
-runAndCheck ${CONDA_BIN} install --yes -c bioconda pybedtools
+runAndCheck ${CONDA_BIN} install --yes -c bioconda bedtools
 
-runAndCheck pip install pysam pyBigWig
+runAndCheck pip install pysam pyBigWig pybedtools
 
 runAndCheck cd ${BPREVEAL_DIR}/src \&\& make schemas
 

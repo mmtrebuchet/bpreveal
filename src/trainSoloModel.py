@@ -132,7 +132,7 @@ This program produces two important outputs and one uninteresting one.
     This is the actual model that was trained up. You can load it
     with :py:func:`loadModel<bpreveal.utils.loadModel>` if you
     want to play with it directly.
-    If the training stops early (see ``early-stopping-patience``
+    If the training stops early (see ``early-stopping-patience``)
     then this model will have weights from the epoch with the best
     validation loss.
 

@@ -53,8 +53,10 @@ def getMask(dats: IMPORTANCE_AR_T, offset: int,
     # Zero out the edges.
     if Δ >= 0:
         mask[:, :Δ] = 0
+        mask[mask.shape[0] - Δ:, :] = 0
     else:
         mask[:, Δ:] = 0
+        mask[:-Δ, :] = 0
     if coords is not None and chroms is not None:
         coords_internal = np.zeros(coords.shape, dtype=np.int32)
         coords_internal += coords

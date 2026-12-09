@@ -1160,8 +1160,10 @@ class _IsmBatcher:
         self.curBatch = []
         logUtils.debug("Batcher prepared, creating explainer.")
         self._outTarget = metric(self.model)
+        # BPReveal models have one input. Use that tensor, not model.input, which is a
+        # one-element list for some models; the explainer calls its model with a bare array.
         self.profileExplainer = shap.ISMDeepExplainer(
-            (self.model.input, self._outTarget),
+            (self.model.inputs[0], self._outTarget),
             shuffler, shuffleLength, self.model.useOldKeras,
             batchSize)
         logUtils.info("Batcher initialized, Explainer initialized. Ready for Queries to explain.")

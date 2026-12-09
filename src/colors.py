@@ -29,39 +29,39 @@ def _toFractions(colorList: tuple[tuple[int, int, int], ...]) -> tuple[RGB_T, ..
     return ret
 
 
-wongRgb = ((0, 0, 0),
-           (230, 159, 0),
-           (86, 180, 233),
-           (0, 158, 115),
-           (240, 228, 66),
-           (0, 114, 178),
-           (213, 94, 0),
-           (204, 121, 167))
+wongRgb = ((0, 0, 0),  # Black
+           (230, 159, 0),  # Orange
+           (86, 180, 233),  # sky blue
+           (0, 158, 115),  # bluish green
+           (240, 228, 66),  # yellow
+           (0, 114, 178),  # blue
+           (213, 94, 0),  # vermillion
+           (204, 121, 167))  # reddish purple
 
-ibmRgb = ((100, 143, 255),
-          (120, 94, 240),
-          (220, 38, 127),
-          (254, 97, 0),
-          (255, 176, 0))
+ibmRgb = ((100, 143, 255),  # ultramarine
+          (120, 94, 240),  # indigo
+          (220, 38, 127),  # magenta
+          (254, 97, 0),  # orange
+          (255, 176, 0))  # gold
 
-tolRgb = ((51, 34, 136),
-          (136, 204, 238),
-          (68, 170, 153),
-          (17, 119, 51),
-          (153, 153, 51),
-          (221, 204, 119),
-          (204, 102, 119),
-          (136, 34, 85),
-          (170, 68, 153),
-          (221, 221, 221))
+tolRgb = ((51, 34, 136),  # indigo
+          (136, 204, 238),  # cyan
+          (68, 170, 153),  # teal
+          (17, 119, 51),  # green
+          (153, 153, 51),  # olive
+          (221, 204, 119),  # sand
+          (204, 102, 119),  # rose
+          (136, 34, 85),  # wine
+          (170, 68, 153),  # purple
+          (221, 221, 221))  # pale gray
 
-tolLightRgb = ((153, 221, 255),
-               (68, 187, 153),
-               (187, 204, 51),
-               (238, 221, 136),
-               (238, 136, 102),
-               (255, 170, 187),
-               (221, 221, 221))
+tolLightRgb = ((153, 221, 255),  # light cyan
+               (68, 187, 153),  # mint
+               (187, 204, 51),  # pear
+               (238, 221, 136),  # light yellow
+               (238, 136, 102),  # orange
+               (255, 170, 187),  # pink
+               (221, 221, 221))  # pale gray
 
 tol: tuple[RGB_T, ...] = _toFractions(tolRgb)
 """The muted color scheme by Paul Tol.
@@ -243,7 +243,7 @@ def parseSpec(  # pylint: disable=too-many-return-statements
 
     ``{"<palette-name>": 3}``
         where ``<palette-name>`` is one of "tol", "tol-light",
-        "wong", or "ibm"), then the value is the color ``i`` in
+        "wong", "stowers", or "ibm", then the value is the color ``i`` in
         the corresponding palette.
 
     ``"b"``

@@ -1217,8 +1217,9 @@ their output before exiting.
 
 **Fork only.** Processes and queues come from `multiprocessing.get_context("fork")`,
 whatever the process-wide default. Each `Supervisor()` checks
-`get_start_method(allow_none=True)`; anything but `None` or `"fork"` logs one warning per
-process (`logUtils.logFirstN`). Reasons:
+`get_start_method(allow_none=True)`; anything but `None`, `"fork"` or the platform default
+(`get_all_start_methods()[0]`, which doesn't fix the method) logs one warning per process
+(`logUtils.logFirstN`). Reasons:
 - InterpRunner hands its batchers a metric closure (`profileMetric.<locals>.metric`), which
   can't be pickled (old gotcha 16). Fork has no pickling constraints on targets or args.
 - A forked child ends with `os._exit` and never runs interpreter teardown, so a nonzero exit
@@ -1227,8 +1228,11 @@ process (`logUtils.logFirstN`). Reasons:
 
 Consequence: a user who loaded TF and then set spawn so that TBP would work now gets a forked
 batcher that fails the TF-already-loaded assert, which is an immediate `ChildProcessError`
-plus the warning. Revisit the warning when the Python pin moves: 3.14 reportedly makes
-forkserver the Linux default (unverified), which would make it fire spuriously.
+plus the warning. The platform default is exempt because 3.14 made forkserver the Linux
+default: without the exemption, any `Pool()` or `Queue()` from the default context fixes the
+method to forkserver, and every later Supervisor would warn "set to 'forkserver'" although
+nobody chose it. The price: on 3.14, a user who sets forkserver on purpose gets no warning.
+`test_supervisor` covers the three cases.
 
 **Parent death (`watchParent`).** A daemon thread in each child writes one line to stderr
 and calls `os._exit(1)` when `multiprocessing.parent_process()`'s sentinel fires, or when a
@@ -1474,13 +1478,11 @@ Used by `motifScan.py` for scanning contribution score HDF5 files for motif hits
 - **`writeBigWig` (predictToBigwig):** `ProcessPoolExecutor(numThreads,
   mp_context=fork, initializer=watchParent).map`, collected with `list()` in order. A killed
   worker raises `BrokenProcessPool` (the old `Pool.map` hung forever). On any exception in
-  the parent, including Ctrl-C, it terminates the workers and calls
-  `shutdown(wait=False, cancel_futures=True)`:
-  - Why terminate explicitly: `cancel_futures` drops only chromosomes that haven't started,
-    and interpreter exit waits for running ones (measured 38.5 s vs 0.00 s for 20 s tasks).
-  - How: Python 3.12 has no public way to kill an executor's workers, so it terminates the
-    children that appeared in `multiprocessing.active_children()` after the executor was
-    made. The code has a TODO to switch to 3.14's `terminate_workers`.
+  the parent, including Ctrl-C, it calls `executor.terminate_workers()` (new in Python 3.14),
+  which calls `shutdown(wait=False, cancel_futures=True)` and then terminates the live
+  workers. Why terminate: `cancel_futures` drops only chromosomes that haven't started, and
+  interpreter exit waits for running ones (measured 38.5 s vs 0.00 s for 20 s tasks).
+  `predictToBigwig.test_failure_stops_workers` covers Ctrl-C and a worker that raises.
 
 ---
 
