@@ -108,6 +108,7 @@ When BPReveal 5.3.0 was released, the following breaking changes occurred:
 14. :py:mod:`metrics<bpreveal.metrics>` used to act funny when there were few
     regions, especially when NaN values were involved. It now acts seriously.
     Your metrics may change slightly.
+15. BPReveal now uses python 3.14. You will need to rebuild your environment.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^
