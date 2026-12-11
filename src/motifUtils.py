@@ -583,7 +583,7 @@ class Pattern:
         CHECK your outputs and make sure that the reported coordinates make sense!
 
         This method creates the ``chrom``, ``genomicStart``, and ``genomicEnd`` field
-        in all of the :py:class:`Seqlet<bpreveal.motifUtils.Seqlet>`s in this object.
+        in all of the :py:class:`Seqlet<bpreveal.motifUtils.Seqlet>`\ s in this object.
 
         """
         if modiscoWindow == 0:

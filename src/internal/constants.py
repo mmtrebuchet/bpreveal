@@ -7,15 +7,19 @@ import numpy.typing as npt
 
 ONEHOT_T: TypeAlias = np.uint8
 """Data type for elements of a one-hot encoded sequence."""
+
 ONEHOT_AR_T: TypeAlias = npt.NDArray[ONEHOT_T]
 """Data type for an array of one-hot encoded sequences"""
+
 PRED_T: TypeAlias = np.float32
 """Data type for coverage."""
+
 PRED_AR_T: TypeAlias = npt.NDArray[PRED_T]
 """Data type for an array of predictions."""
 
 LOGIT_T: TypeAlias = np.float32
 """Data type for logits from the model."""
+
 LOGIT_AR_T: TypeAlias = npt.NDArray[LOGIT_T]
 """Data type for an array of logits."""
 
@@ -44,6 +48,7 @@ MOTIF_FLOAT_T: TypeAlias = np.float32
 If you change this, be sure to change libJaccard.c and libJaccard.pyf (and run
 make) so that the jaccard library uses the correct data type.
 """
+
 MOTIF_FLOAT_AR_T: TypeAlias = npt.NDArray[MOTIF_FLOAT_T]
 """An array of motif data."""
 
@@ -84,7 +89,7 @@ It may be one of the following things:
 8. ``(0.1, 0.2, 0.3, 0.4)``
     giving an rgb triple with an alpha value.
 9. A string giving a color name for matplotlib, such as
-  ``"red"`` or ``"#ff8800"``.
+   ``"red"`` or ``"#ff8800"``.
 
 :meta hide-value:
 """
