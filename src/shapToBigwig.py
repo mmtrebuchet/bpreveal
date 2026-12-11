@@ -174,7 +174,7 @@ def main() -> None:
     """Run the program."""
     args = getParser().parse_args()
     logUtils.setBooleanVerbosity(args.verbose)
-    inH5 = h5py.File(args.h5, "r")
+    inH5 = h5py.File(args.h5, "r", locking=False)
     writeBigWig(inH5, args.bw)
 
 

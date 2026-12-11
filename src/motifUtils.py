@@ -760,7 +760,7 @@ def seqletCutoffs(modiscoH5Fname: str, contribH5Fname: str | None,
                                   quantileSeqMatch, quantileContribMatch,
                                   quantileContribMagnitude)
     logUtils.info("Initialized patterns, beginning to load data.")
-    with h5py.File(modiscoH5Fname, "r") as modiscoFp:
+    with h5py.File(modiscoH5Fname, "r", locking=False) as modiscoFp:
         for pattern in patterns:
             pattern.loadCwm(modiscoFp, trimThreshold, trimPadding, backgroundProbsVec)
             pattern.loadSeqlets(modiscoFp)
@@ -770,7 +770,7 @@ def seqletCutoffs(modiscoH5Fname: str, contribH5Fname: str | None,
         # We should load up the genomic coordinates of the seqlets.
         logUtils.info("Writing tsv of seqlet information.")
         if contribH5Fname is not None:
-            with h5py.File(contribH5Fname, "r") as contribH5fp:
+            with h5py.File(contribH5Fname, "r", locking=False) as contribH5fp:
                 for pattern in patterns:
                     pattern.loadSeqletCoordinates(contribH5fp, modiscoWindow)
         # Now, write the output.
@@ -853,7 +853,7 @@ def makePatternObjects(patternSpec: list[dict] | str, modiscoH5Fname: str,
     patterns = []
     if patternSpec == "all":
         logUtils.debug("Loading full pattern information since patternSpec was all")
-        with h5py.File(modiscoH5Fname, "r") as modiscoFp:
+        with h5py.File(modiscoH5Fname, "r", locking=False) as modiscoFp:
             for metaclusterName, metacluster in modiscoFp.items():
                 for patternName in metacluster:
                     pat = Pattern(metaclusterName, patternName)
@@ -1157,7 +1157,7 @@ class RegionScanner:
 
     def __init__(self, contribFname: str, patternConfig: dict):
         self.miniPatterns = [MiniPattern(x) for x in patternConfig]
-        self.contribFp = h5py.File(contribFname, "r")
+        self.contribFp = h5py.File(contribFname, "r", locking=False)
         self.chromIdxToName = {}
         # pylint: disable=no-member
         for i, name in enumerate(self.contribFp["chrom_names"].asstr()):
@@ -1244,7 +1244,7 @@ class PatternScanner:
         """
         self.hitQueue = hitQueue
         self.miniPatterns = [MiniPattern(x) for x in patternConfig]
-        self.contribFp = h5py.File(contribFname, "r")
+        self.contribFp = h5py.File(contribFname, "r", locking=False)
         self.firstHit = True
         self.firstIndex = True
         self.chromIdxToName = {}
@@ -1403,7 +1403,7 @@ def scanPatterns(contribH5Fname: str, patternConfig: list[dict],
         sup.addProcess(writerThread, (hitQueue, numThreads - 2, tsvFname))
         logUtils.info("Starting threads.")
         sup.start()
-        with h5py.File(contribH5Fname, "r") as fp:
+        with h5py.File(contribH5Fname, "r", locking=False) as fp:
             # How many queries do I need to stuff down the query queue?
             numRegions = np.array(fp["coords_start"]).shape[0]
         logUtils.debug("Starting to send queries to the processes.")

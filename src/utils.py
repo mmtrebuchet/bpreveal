@@ -199,7 +199,7 @@ def loadPisa(fname: str, description: str | None = None) -> IMPORTANCE_AR_T:
 
     """
     logUtils.debug(f"Loading PISA data from {fname}")
-    with h5py.File(fname, "r") as fp:
+    with h5py.File(fname, "r", locking=False) as fp:
         pisaShap = np.array(fp["shap"])
         if description is not None:
             descs = fp["descriptions"].asstr()[()]  # pylint: disable=no-member  # type: ignore

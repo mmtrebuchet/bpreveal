@@ -76,7 +76,7 @@ def getChromInserts(arg: tuple[list[Region], str, int, int, str]) -> \
     :return: The inserts from vectorToListOfInserts.
     """
     regionList, h5Fname, headID, taskID, mode = arg
-    with h5py.File(h5Fname, "r") as h5fp:
+    with h5py.File(h5Fname, "r", locking=False) as h5fp:
         vec = getChromVector(regionList, h5fp, headID, taskID, mode)
         inserts = vectorToListOfInserts(vec)
     logUtils.info(f"Finished region {str(regionList[0].chromIdx)}")
@@ -196,7 +196,7 @@ def writeBigWig(inH5Fname: str, outFname: str, headID: int, taskID: int, mode: s
         Useful for chip-nexus.
     :param numThreads: How many threads should be used?
     """
-    inH5 = h5py.File(inH5Fname, "r")
+    inH5 = h5py.File(inH5Fname, "r", locking=False)
     logUtils.info(f"Starting to write {outFname}, head {headID} task {taskID}")
     bwHeader = []
     # pylint: disable=no-member

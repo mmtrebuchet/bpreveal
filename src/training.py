@@ -115,8 +115,8 @@ def trainWithGenerators(model: keras.Model, config: dict, inputLength: int,
     model.summary(print_fn=logUtils.debug)
 
     logUtils.info("Loading data into generators.")
-    trainH5 = h5py.File(config["train-data"], "r")
-    valH5 = h5py.File(config["val-data"], "r")
+    trainH5 = h5py.File(config["train-data"], "r", locking=False)
+    valH5 = h5py.File(config["val-data"], "r", locking=False)
 
     trainGenerator = generators.H5BatchGenerator(
         config["heads"], trainH5, inputLength, outputLength,
