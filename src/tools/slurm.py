@@ -1,4 +1,12 @@
-"""Handy functions for dealing with slurm."""
+"""Handy functions for dealing with slurm.
+
+Pedantic note: If you have multiple commands in one string,
+it's best to separate them with ``&&`` rather than ``;`` or ``\\n``.
+If you use ``;``, then if the first command fails but the second
+succeeds, the whole thing will count as succeeding:
+``false; true`` will exit successfully but ``false && true``
+will exit as a failure and slurm won't think your job worked.
+"""
 import os
 from stat import S_IEXEC
 from bpreveal import logUtils
@@ -6,8 +14,8 @@ DEFAULT_MODULES = ("bedtools", "meme", "bedops", "ucsc", "bowtie2", "samtools",
                    "sratoolkit")
 
 
-def _checkLogDir(workingDirectory: str) -> None:
-    """Raise FileNotFoundError if <workingDirectory>/logs doesn't exist.
+def _checkDirectories(workingDirectory: str) -> None:
+    """Raise FileNotFoundError if logs and slurm directories don't exist.
 
     Slurm doesn't create the directory for a job's log file. If it's missing, the job
     still runs but writes no log at all.
@@ -15,6 +23,10 @@ def _checkLogDir(workingDirectory: str) -> None:
     logDir = os.path.join(workingDirectory, "logs")
     if not os.path.isdir(logDir):
         raise FileNotFoundError(f"The log directory {logDir} does not exist. "
+                                "Create it before generating job scripts.")
+    slurmDir = os.path.join(workingDirectory, "slurm")
+    if not os.path.isdir(slurmDir):
+        raise FileNotFoundError(f"The slurm directory {slurmDir} does not exist. "
                                 "Create it before generating job scripts.")
 
 
@@ -31,6 +43,8 @@ def configSlurm(shellRcFiles: list[str] | str, envName: str, workingDirectory: s
         scripts will be placed in <workingDirectory>/slurm/<jobName>.slurm, and
         logs will be in <workingDirectory>/logs/<jobName>_<jobId>.out (for an array
         job, <jobName>_<arrayJobId>_<taskId>.out).
+        Before you actually build any job scripts, the ``slurm/`` and
+        ``logs/`` directories must exist.
     :param modules: A list of modules that should be loaded before the job starts.
         Default: bedtools, meme, bedops, ucsc, bowtie2, samtools, and sratoolkit.
     :return: A configuration dictionary with the keys ``workDir``, ``sourceShell``,
@@ -64,10 +78,11 @@ def configSlurmLocal(shellRcFiles: list[str] | str, envName: str, workingDirecto
     :param envName: The name of the conda environment to activate.
     :param workingDirectory: The directory where your code is based.
         Shell scripts will be placed in <workingDirectory>/slurm/<jobName>.zsh.
-        :py:func:`jobsLocal` scripts write no logs. :py:func:`writeDependencyScript`
-        with ``local=True`` logs each step to <workingDirectory>/logs/step_NNN.log.
-        The ``slurm`` subdirectory must already exist, and so must ``logs`` if you
-        write a local dependency script.
+        :py:func:`jobsLocal` scripts write no logs and so you only need
+        to have a ``slurm/`` directory.
+        However, :py:func:`writeDependencyScript`
+        with ``local=True`` logs each step to <workingDirectory>/logs/step_NNN.log
+        and so for that you will also need a ``logs/`` directory.
     :param cpus: How many total CPUs are available on this machine?
     :param memory: How much memory (in GiB) is available for these jobs, in total?
     :return: A configuration dictionary with the keys ``workDir``, ``sourceShell``,
@@ -133,7 +148,9 @@ def jobsNonGpu(config: dict, tasks: list[str], jobName: str,
     :param mem: How much memory (in GiB) should be allocated
     :param time: How long should the job run, in the format "hh:mm:ss"
     :return: A string giving the name of the slurm job script that was generated.
+    :raise FileNotFoundError: If <workDir>/logs or <workDir>/slurm doesn't exist.
     """
+    _checkDirectories(config["workDir"])
     if len(tasks) == 1:
         arrayPart = SLURM_HEADER_NO_ARRAY.format(workDir=config["workDir"],
                                                  jobName=jobName)
@@ -239,7 +256,9 @@ def jobsGpu(config: dict, tasks: list[str], jobName: str, ntasks: int, mem: int,
     :param mem: How much memory (in GiB) should be allocated
     :param time: How long should the job run, in the format "hh:mm:ss"
     :return: A string giving the name of the slurm job script that was generated.
+    :raise FileNotFoundError: If <workDir>/logs or <workDir>/slurm doesn't exist.
     """
+    _checkDirectories(config["workDir"])
     if len(tasks) == 1:
         arrayPart = SLURM_HEADER_NO_ARRAY.format(workDir=config["workDir"],
                                                  jobName=jobName)
@@ -330,9 +349,9 @@ def writeDependencyScript(config: dict, jobspecs: list[list[str | list[str]]],
         all the jobs, with no slurm dependency stuff.
     :param cancelScript: Name of a script to write that contains commands to
         cancel all of the jobs in this array (including extension)
-    :raise FileNotFoundError: If <workDir>/logs doesn't exist.
+    :raise FileNotFoundError: If <workDir>/logs or <workDir>/slurm doesn't exist.
     """
-    _checkLogDir(config["workDir"])
+    _checkDirectories(config["workDir"])
     outFname = config["workDir"] + f"/slurm/{wholeJobName}.zsh"
     jobOrder, jobToDepNumber = _buildJobTree(jobspecs)
 

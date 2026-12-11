@@ -109,6 +109,9 @@ When BPReveal 5.3.0 was released, the following breaking changes occurred:
     regions, especially when NaN values were involved. It now acts seriously.
     Your metrics may change slightly.
 15. BPReveal now uses python 3.14. You will need to rebuild your environment.
+16. If you use :py:mod:`tools.slurm<bpreveal.tools.slurm>`, you need to create
+    ``slurm/`` and ``logs/`` in your working directory before you create
+    jobs.
 
 BPReveal 5.2.3
 ^^^^^^^^^^^^^^

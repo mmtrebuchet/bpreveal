@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for ``bpreveal.tools.slurm``, which writes SLURM job scripts and a DAG submit script.
 
-Made with an AI tool (Claude Code), 2026-11-12.
+Made with an AI tool (Claude Code), 2026-11-12. Edited with Claude Code (claude-opus-5-5),
+2026-12-11: test_missing_directories_are_reported covers the slurm/ and logs/ checks in the
+script writers.
 
 These tests GENERATE scripts (into a temporary directory) and inspect their text. Nothing is
 ever submitted: no sbatch/srun/squeue is called. A shell is started in two places, both with
@@ -19,7 +21,9 @@ the local (non-SLURM) variant. Execute permission is checked where the 5.3.0 cha
 promises it (local scripts and the dependency script).
 
 Gotcha (not a bug, but easy to trip over): the functions do not create
-``<workDir>/slurm`` or ``<workDir>/logs``; the tests create them.
+``<workDir>/slurm`` or ``<workDir>/logs``; the tests create them. jobsNonGpu, jobsGpu and
+writeDependencyScript need both, jobsLocal needs only ``slurm``, and the config functions
+don't check.
 
 Run with::
 
@@ -309,20 +313,64 @@ class TestDependencyScript(unittest.TestCase):
             self.assertIn("Failed to satisfy jobs", logs.output[0])
         self.assertFalse(os.path.exists(os.path.join(self.workDir, "slurm", "broken.zsh")))
 
-    def test_missing_log_directory_is_reported(self) -> None:
-        """Without <workDir>/logs, configSlurm and a local dependency script raise.
+    def test_missing_directories_are_reported(self) -> None:
+        """The config may come first; the script writers need slurm/ and (mostly) logs/.
 
-        They raise FileNotFoundError. A SLURM dependency script writes no logs itself, so it
-        doesn't check.
+        configSlurm and configSlurmLocal don't touch the disk, so a workflow can build its
+        config before it creates the working directory. No function creates a directory.
+        Without ``slurm``, every writer raises FileNotFoundError naming it. Without ``logs``,
+        jobsNonGpu, jobsGpu and writeDependencyScript (SLURM and local) raise
+        FileNotFoundError naming it and write nothing, while jobsLocal, whose scripts write no
+        logs, still works. With both directories, everything works.
         """
-        os.rmdir(os.path.join(self.workDir, "logs"))
-        with self.assertRaises(FileNotFoundError):
-            slurm.configSlurm("~/.zshrc", _ENV, self.workDir)
-        with self.assertRaises(FileNotFoundError):
-            slurm.writeDependencyScript(self.cfg, self._JOBSPECS, "runLocal", local=True)
-        self.assertFalse(os.path.exists(os.path.join(self.workDir, "slurm", "runLocal.zsh")))
-        slurm.writeDependencyScript(self.cfg, self._JOBSPECS, "runAll")
-        self.assertTrue(os.path.exists(os.path.join(self.workDir, "slurm", "runAll.zsh")))
+        projDir = os.path.join(self.workDir, "project")  # does not exist yet
+        cfg = slurm.configSlurm("~/.zshrc", _ENV, projDir)
+        localCfg = slurm.configSlurmLocal("~/.zshrc", _ENV, projDir, cpus=4, memory=8)
+        slurmDir = os.path.join(projDir, "slurm")
+        logDir = os.path.join(projDir, "logs")
+
+        def depScript(config: dict, name: str, local: bool) -> str:
+            """Write a dependency script and return its path (the function returns None)."""
+            slurm.writeDependencyScript(config, self._JOBSPECS, name, local=local)
+            return os.path.join(slurmDir, f"{name}.zsh")
+
+        def localJob() -> str:
+            """Write a jobsLocal script and return its path."""
+            return slurm.jobsLocal(localCfg, ["echo hi"], "loc")
+
+        # Writer name -> zero-argument call that writes one script and returns its path.
+        # Each of these needs logs/ as well as slurm/.
+        needLogs = {
+            "jobsNonGpu": lambda: slurm.jobsNonGpu(cfg, ["echo hi"], "cpu", 1, 4, "00:10:00"),
+            "jobsGpu": lambda: slurm.jobsGpu(cfg, ["echo hi"], "gpu", 1, 4, "00:10:00"),
+            "writeDependencyScript": lambda: depScript(cfg, "runAll", False),
+            "writeDependencyScript local": lambda: depScript(localCfg, "runLocal", True)}
+
+        def assertReportsMissing(writers: dict, missingDir: str) -> None:
+            """Each writer raises FileNotFoundError whose message names missingDir."""
+            for name, write in writers.items():
+                with self.subTest(writer=name, missing=os.path.basename(missingDir)):
+                    with self.assertRaises(FileNotFoundError) as cm:
+                        write()
+                    self.assertIn(missingDir, str(cm.exception))
+
+        # logs/ but no slurm/. open() on the script path would raise the same error type
+        # naming the same directory, so this phase checks what the user sees, not which
+        # line raised it.
+        os.makedirs(logDir)
+        assertReportsMissing(needLogs | {"jobsLocal": localJob}, slurmDir)
+        self.assertFalse(os.path.exists(slurmDir))
+        # slurm/ but no logs/.
+        os.rmdir(logDir)
+        os.mkdir(slurmDir)
+        assertReportsMissing(needLogs, logDir)
+        self.assertEqual(os.listdir(slurmDir), [])
+        self.assertTrue(os.path.isfile(localJob()))
+        # Both.
+        os.mkdir(logDir)
+        for name, write in needLogs.items():
+            with self.subTest(writer=name):
+                self.assertTrue(os.path.isfile(write()))
 
 
 load_tests = suiteSetup.subprocessLoadTests(tags=set())

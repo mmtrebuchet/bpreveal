@@ -106,7 +106,8 @@ CONTRIBUTORS:
     * Charles did the coding.
     * Claude provided some assistance and chased down some difficulties in the
       interpretUtils refactor. It also rewrote the ushuffle module in Fortran and
-      came up with the Supervisor class.
+      came up with the Supervisor class. And it had a very thorough look at the codebase
+      and gave me over three hundred things to fix.
 
 BPReveal 5.2.x
 ^^^^^^^^^^^^^^
