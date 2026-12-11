@@ -31,7 +31,11 @@ jsd
 
     This is a *distance* metric, so lower values indicate a better
     match. It is computed with natural logarithms, so it ranges from 0
+#ifdef MAN_PAGE
     (identical distributions) to √(ln 2) ≈ 0.833.
+#else
+    (identical distributions) to :math:`\sqrt{ln(2)} \approx 0.833`.
+#endif
 
 pearsonr
     The Pearson correlation coefficient of the profiles.
