@@ -93,8 +93,8 @@
     because `InterpRunner.run` `join()`ed children in a fixed order and never checked
     `exitcode`. Every multiprocessing site had a variant of this. All of them now go through
     `bpreveal.internal.supervisor` (see `multiprocessing.md`): a dead
-    child raises `ChildProcessError` in the parent within about a second. **The promised
-    regression test is not in `test/unit` yet.**
+    child raises `ChildProcessError` in the parent within about a second. Regression test:
+    `test/unit/test_child_failure.py` (2026-12-09).
 
 Gotchas 20-25 are open bugs found in the 2026-11-12 review, all confirmed with real data.
 Following Charles's rule, none is pinned by a test until it is fixed. The test modules that

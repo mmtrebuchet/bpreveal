@@ -1,27 +1,23 @@
 #!/usr/bin/env python3
-"""Regression test for ThreadedBatchPredictor's semaphore backpressure logic.
+"""Regression tests for ThreadedBatchPredictor: submit everything first, and a second start().
 
-Made with an AI tool (Claude Code).
+Made with an AI tool (Claude Code). Edited 2026-12-09 with Claude Code (claude-opus-5-5): the
+docstrings and comments now describe the queues ThreadedBatchPredictor has since ``fd65429``.
 
-This replaces an old toy simulation (``semTest.py``, now deleted, which modeled the same
-queue/semaphore choreography but never touched the real class) with a test
-against the actual ``bpreveal.utils.ThreadedBatchPredictor``. It targets the
-bug fixed in commit 345c6e8 ("Fixed a concurrency issue where the threaded
-batcher could become so full that the queues would time out."): submitting
-far more sequences than the semaphore's capacity, without draining any
-output until the end, is exactly the scenario that forces
-``_batcherThread``'s deadlock-escape branch
-(``sem.get_value() == 0 and predsInFlight > batchSize``) to run.
+Both tests drive the real ``bpreveal.utils.ThreadedBatchPredictor`` (two batchers, a demo
+model) in a fresh process under a hard timeout.
 
-It also covers the 5.3.0 fix in commit 2fc9322 (added with an AI tool, Claude Code,
-2026-10-30): calling ``start()`` on a predictor that is already running used to replace
-``self._sem`` with a fresh semaphore while the batcher children still held the old one. How
-that fails depends on the start method. With fork, the parent drains the new semaphore and
-every submit past its capacity stalls for ``submitOHE``'s 6 s acquire timeout. With spawn
-(the case in this test, see ``_runDriver``), the old semaphore is freed while the batchers
-are still unpickling it, so they crash with ``FileNotFoundError`` and the driver hangs.
-The realistic trigger is constructing with ``start=True`` and then using the predictor as a
-context manager, since the outermost ``__enter__`` calls ``start()``.
+``test_no_deadlock_under_backpressure`` submits ``_NUM_QUERIES`` sequences before reading any
+result, then reads them all: every label must come back once, in submission order. This is
+the pattern that made the batcher's queues time out before commit 345c6e8. Each batcher's
+input queue holds up to 10000 queries (``submitOHE`` blocks beyond that) and its output queue
+is unbounded, so results wait there, however many, until the caller reads them.
+
+``test_start_while_running_keeps_backpressure_working`` covers the 5.3.0 fix in commit
+2fc9322: ``start()`` on a predictor that is already running must only warn, and the running
+batchers must keep working. The realistic trigger is constructing with ``start=True`` and
+then using the predictor as a context manager, since the outermost ``__enter__`` calls
+``start()``.
 
 Run it with::
 
@@ -35,15 +31,15 @@ import zipfile
 
 import suiteSetup
 
-# Intent: a hard wall-clock ceiling on the child process below. If the backpressure
-# bug ever regresses, the batcher can deadlock forever; without this the test
+# Intent: a hard wall-clock ceiling on the child process below. If a deadlock
+# ever comes back, the batcher can hang forever; without this the test
 # would hang the whole suite instead of failing.
 _TIMEOUT_SECONDS = 120
 
 _MODEL = suiteSetup.demoDataPath("models", "solo_0.75.keras")
 
-# Deliberately small, so the semaphore (batchSize * numThreads * 32 = 256 here)
-# is far smaller than the number of sequences submitted before any draining.
+# Deliberately small batches and many queries, so each batcher runs over a hundred
+# batches while their results pile up unread.
 _BATCH_SIZE = 4
 _NUM_THREADS = 2
 _NUM_QUERIES = 1000
@@ -93,9 +89,8 @@ def _driveBatchPredictor(modelPath: str, batchSize: int, numThreads: int,
     if restartWhileRunning:
         predictor.start()
     try:
-        # Intent: submit everything up front with no draining in between. This is
-        # the worst case for the semaphore/queue backpressure logic, and is what
-        # commit 345c6e8 fixed a deadlock/timeout in.
+        # Intent: submit everything up front with no reading in between, so the
+        # results pile up in the output queues until the loop below reads them.
         for label, seq in enumerate(sequences):
             predictor.submitOHE(seq, label)
 
@@ -125,16 +120,14 @@ class TestThreadedBatchPredictorBackpressure(unittest.TestCase):
     """All submitted work must come back, in order, without deadlocking."""
 
     def test_no_deadlock_under_backpressure(self):
-        """Submitting far more than the semaphore's capacity must not hang or drop work."""
+        """Submitting 1000 sequences before reading any result must not hang or drop work."""
         self._runDriver(restartWhileRunning=False)
 
     def test_start_while_running_keeps_backpressure_working(self):
-        """A second start() on a running predictor must not break the semaphore (2fc9322).
+        """A second start() on a running predictor only warns; the batchers keep working.
 
         Verified on 2026-10-30 to fail against the pre-5.3.0 ``start()`` (monkeypatched
-        in): the spawned batchers crash unpickling
-        the discarded semaphore and the driver times out, while the current code finishes
-        in ~7 s.
+        in): the driver timed out, while the fixed code finished in ~7 s.
         """
         self._runDriver(restartWhileRunning=True)
 
@@ -146,10 +139,9 @@ class TestThreadedBatchPredictorBackpressure(unittest.TestCase):
         # GLOBAL_TENSORFLOW_LOADED reset to False. If we forked, and an earlier test in
         # the same suite had already imported TF into this parent process, the driver
         # would inherit the loaded-TF flag and ThreadedBatchPredictor's batcher children
-        # would trip their `assert not getTensorflowLoaded()` and deadlock. Spawning makes
-        # this test independent of suite ordering. (A spawn-context child also defaults to
-        # spawn, so the driver's batcher children are spawned too, not forked; checked
-        # 2026-10-30.)
+        # would trip their `assert not getTensorflowLoaded()`. Spawning makes this test
+        # independent of suite ordering. The batchers themselves are forked from the
+        # driver (BPReveal always forks its children), so they start without TF too.
         ctx = multiprocessing.get_context("spawn")
         resultQueue = ctx.Queue()
         proc = ctx.Process(

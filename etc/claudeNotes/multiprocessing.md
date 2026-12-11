@@ -240,12 +240,18 @@ CPU-only faults until a 120 s cap.
    rename it is open.
 8. `Supervisor` and TBP are not thread-safe. Use each from one thread.
 
-**Tests.** Nothing in `test/unit` kills a child yet. The 25 stdlib scenario tests and the
-GPU fault-injection harness used during development lived in the uncommitted `claude/`
-scratch area, so a dead-child regression test is still owed (old gotcha 19 promised one with
-the fix). `test_multiproc.py` covers submit-everything-then-read and `start()` while
-running; its docstring still describes the removed semaphore.
-`test_easy_functions.TestInterpretRunnerStartMethod` covers fork-only under a spawn default.
+**Tests.** `test_child_failure.py` (2026-12-09) is the dead-child regression test, one case
+per way of waiting: interpretPisa with a `head-id` the model lacks (a batcher raises; the
+parent only joins), a SIGKILLed TBP batcher (put/get), and a SIGKILLed metrics calculator
+(get loop). Each asserts `ChildProcessError` (exit 1 for the CLI) within seconds, the failed
+child named, and nothing left in the process group. Checked against mutants (2026-12-09):
+with `_reap` ignoring failures, all three cases hang and fail; with `_reap` raising without
+`terminate()`, only the TBP case fails, because metrics and InterpRunner still terminate
+their children when the exception leaves their `with sup:` block. The 25 stdlib
+scenario tests and the GPU fault-injection harness used during development lived in the
+uncommitted `claude/` scratch area. `test_multiproc.py` covers submit-everything-then-read
+and `start()` while running. `test_easy_functions.TestInterpretRunnerStartMethod` covers
+fork-only under a spawn default.
 
 ---
 

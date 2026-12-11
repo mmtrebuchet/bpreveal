@@ -25,9 +25,11 @@ them. A third file skips 50 bases in the middle, like a bed-based run over two r
 fourth relabels its second half as chrIII, to exercise the chromosome-change mask.
 ``demoData/sacCer3.fa`` checks the sequence frame.
 
-Not tested here because it is a bug (reported 2026-11-12; held back until fixed):
-``--mnase`` on files without coordinates leaves the first 80 and last 79 rows filled with
-half of one strand's data instead of masking them.
+``--mnase`` is checked on the files with and without coordinates against the same
+by-coordinate reference: the rows are consecutive bases either way, so the first 80 and last
+79 rows, where one of the shifted strands has no data, must be masked in both. (Edited
+2026-12-09 with Claude Code, claude-opus-5-5: the no-coordinates case was added once the bug
+that left those rows half-filled was fixed.)
 
 Run with::
 
@@ -318,11 +320,23 @@ class TestShiftPisa(unittest.TestCase):
 
     def test_mnase_mode_averages_the_two_aligned_strands(self) -> None:
         """--mnase = mean of 3' shifted +79 and 5' shifted -80, masked where either is empty."""
-        orig3 = _load(self.files["coords", "3"])
-        orig5 = _load(self.files["coords", "5"])
-        outF = os.path.join(self.tmpdir, "out_mnase_coords.h5")
-        _runShiftPisa(["--mnase", "--pisa3", self.files["coords", "3"], "--pisa5",
-                       self.files["coords", "5"], "--out", outF])
+        self._checkMnase("coords")
+
+    def test_mnase_mode_without_coordinates(self) -> None:
+        """--mnase on fasta-style files: the same result, edge rows masked by position alone."""
+        self._checkMnase("nocoords")
+
+    def _checkMnase(self, kind: str) -> None:
+        """Run --mnase on one kind of fixture and compare with the by-coordinate reference.
+
+        :param kind: ``"coords"`` or ``"nocoords"``. Both hold consecutive bases, so the
+            reference uses ``self.bases`` for either.
+        """
+        orig3 = _load(self.files[kind, "3"])
+        orig5 = _load(self.files[kind, "5"])
+        outF = os.path.join(self.tmpdir, f"out_mnase_{kind}.h5")
+        _runShiftPisa(["--mnase", "--pisa3", self.files[kind, "3"], "--pisa5",
+                       self.files[kind, "5"], "--out", outF])
         out = _load(outF)
         e3, p3, s3 = _expectedShift(orig3, self.bases, _SHIFT3)
         e5, p5, s5 = _expectedShift(orig5, self.bases, _SHIFT5)

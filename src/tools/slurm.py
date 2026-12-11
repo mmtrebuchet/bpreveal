@@ -154,10 +154,16 @@ def jobsNonGpu(config: dict, tasks: list[str], jobName: str,
     if len(tasks) == 1:
         cmd += f"{tasks[0]}\n"
     else:
+        # One if/elif chain, so the script's exit status is that of the task that ran
+        # (and afterok dependencies see a failed task). An id with no task is an error.
         for i, task in enumerate(tasks):
-            cmd += f"if [[ ${{SLURM_ARRAY_TASK_ID}} == {i + 1} ]] ; then\n"
+            keyword = "if" if i == 0 else "elif"
+            cmd += f"{keyword} [[ ${{SLURM_ARRAY_TASK_ID}} == {i + 1} ]] ; then\n"
             cmd += f"    {task}\n"
-            cmd += "fi\n\n"
+        cmd += "else\n"
+        cmd += "    echo \"No task for SLURM_ARRAY_TASK_ID=${SLURM_ARRAY_TASK_ID}\" >&2\n"
+        cmd += "    exit 1\n"
+        cmd += "fi\n\n"
     outFname = config["workDir"] + f"/slurm/{jobName}.slurm"
     with open(outFname, "w") as fp:
         fp.write(cmd)
@@ -257,10 +263,16 @@ def jobsGpu(config: dict, tasks: list[str], jobName: str, ntasks: int, mem: int,
     if len(tasks) == 1:
         cmd += f"{tasks[0]}\n"
     else:
+        # One if/elif chain, so the script's exit status is that of the task that ran
+        # (and afterok dependencies see a failed task). An id with no task is an error.
         for i, task in enumerate(tasks):
-            cmd += f"if [[ ${{SLURM_ARRAY_TASK_ID}} == {i + 1} ]] ; then\n"
+            keyword = "if" if i == 0 else "elif"
+            cmd += f"{keyword} [[ ${{SLURM_ARRAY_TASK_ID}} == {i + 1} ]] ; then\n"
             cmd += f"    {task}\n"
-            cmd += "fi\n\n"
+        cmd += "else\n"
+        cmd += "    echo \"No task for SLURM_ARRAY_TASK_ID=${SLURM_ARRAY_TASK_ID}\" >&2\n"
+        cmd += "    exit 1\n"
+        cmd += "fi\n\n"
     outFname = config["workDir"] + f"/slurm/{jobName}.slurm"
     with open(outFname, "w") as fp:
         fp.write(cmd)

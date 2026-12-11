@@ -39,13 +39,16 @@ Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% aft
 
 ## Structure
 
-- One subdirectory per source module (`bedUtils/`, `gaOptimize/`, `models/`, ...), plus three
-  top-level modules:
+- One subdirectory per source module (`bedUtils/`, `gaOptimize/`, `models/`, ...), plus
+  top-level modules, among them:
   - `test_pipeline_smoke.py`: prepareTrainingData → trainSoloModel → makePredictions →
     interpretPisa on real yeast MNase data.
   - `test_multiproc.py`: ThreadedBatchPredictor backpressure (submit everything, then read)
-    and `start()` regressions. Its docstring still describes the semaphore that `fd65429`
-    removed.
+    and `start()` regressions.
+  - `test_child_failure.py` (2026-12-09): a dead child process gives a prompt
+    `ChildProcessError` and leaves no processes (gotcha 19's regression test; see
+    `multiprocessing.md`, "Tests"). About 15 s.
+  - `test_supervisor.py`: the Supervisor's start-method warning.
   - `test_suite_wiring.py`: tests the runner itself, using `suiteFixtures/`.
 - **`suiteSetup.py`** runs each test module in its own `sys.executable` subprocess. The child
   logs per-test outcomes as JSON lines, and the parent replays them, so output looks like a
@@ -132,8 +135,6 @@ Statement coverage of `src/` was 54% before the 2026-11-12 additions and 79% aft
 
 ## Known gaps
 
-- Gotcha 19 (a dead batcher makes the tool exit 0) is not pinned by a test. That's
-  deliberate: the test is to be written with the fix, and will cost ~60 s per run.
 - `test_pipeline_smoke.test_predictions_structure` still asserts `coords_stop`, and its
   docstring describes the pre-`c8a7837` naming. (`coords_end` and the hardlink are now pinned
   in `predictToBigwig/test_predict_to_bigwig.py`.)

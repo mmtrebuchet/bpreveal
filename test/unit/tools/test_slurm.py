@@ -3,13 +3,15 @@
 
 Made with an AI tool (Claude Code), 2026-11-12.
 
-These tests only GENERATE scripts (into a temporary directory) and inspect their text.
-Nothing is ever submitted or run: no sbatch/srun/squeue is called. The one place a shell is
-started, ``zsh -n``, only parses a script (``-n`` = NO_EXEC); for good measure it runs with an
-empty ``PATH``, so not even a mistaken execution could find ``sbatch``.
+These tests GENERATE scripts (into a temporary directory) and inspect their text. Nothing is
+ever submitted: no sbatch/srun/squeue is called. A shell is started in two places, both with
+an empty ``PATH``, so not even a mistaken execution could find ``sbatch``. ``zsh -n`` only
+parses a whole script (``-n`` = NO_EXEC). ``zsh -f -c`` runs just the array-task dispatch
+part of a script (no header, no rc files), whose tasks are subshells like ``(exit 3)``.
 
 What is checked, all against hand-worked expectations: the #SBATCH header fields; array
-headers and the task-id -> command mapping; GPU type selection; the local runner's ``sem``
+headers and the task-id -> command mapping; that an array task's exit status is its
+command's (Slurm's ``afterok`` relies on it); GPU type selection; the local runner's ``sem``
 parallelism (``min(cpus // ntasks, memory // mem)``); and, for writeDependencyScript, that a
 scrambled job list is submitted in dependency order with each job's ``afterok`` list naming
 exactly its dependencies' job ids (and the optional base job id), plus the cancel script and
@@ -52,8 +54,8 @@ def _read(fname: str) -> str:
 
 
 def _arrayBlocks(script: str) -> dict[int, str]:
-    """Map each ``if [[ ${SLURM_ARRAY_TASK_ID} == i ]]`` block's i to its command line."""
-    pat = re.compile(r"if \[\[ \$\{SLURM_ARRAY_TASK_ID\} == (\d+) \]\] ; then\n    (.*)\nfi")
+    """Map each ``if``/``elif [[ ${SLURM_ARRAY_TASK_ID} == i ]]`` branch's i to its command."""
+    pat = re.compile(r"(?:el)?if \[\[ \$\{SLURM_ARRAY_TASK_ID\} == (\d+) \]\] ; then\n    (.*)\n")
     return {int(m.group(1)): m.group(2) for m in pat.finditer(script)}
 
 
@@ -152,6 +154,32 @@ class TestSlurmScripts(unittest.TestCase):
         self.assertIn("#SBATCH --gres gpu:a100:1\n", text)
         self.assertIn("#SBATCH --array=1-2%7\n", text)
         self.assertEqual(_arrayBlocks(text), {1: tasks[0], 2: tasks[1]})
+
+    def test_array_task_exit_status_is_its_commands(self) -> None:
+        """Task i's script exits with task i's status; an id with no task exits non-zero.
+
+        Slurm's ``afterok`` trusts the batch script's exit status, so a failed array task
+        must not exit 0. Tasks 1 and 3 fail with distinct statuses (3 and 5), task 2
+        succeeds. Only the dispatch part of the script is run, from its first
+        ``SLURM_ARRAY_TASK_ID`` test to the end.
+        """
+        zsh = shutil.which("zsh")
+        if zsh is None:
+            self.skipTest("zsh is not installed")
+        tasks = ["(exit 3)", "true", "(exit 5)"]
+        expected = {"1": 3, "2": 0, "3": 5, "4": 1, "0": 1}
+        for func in (slurm.jobsNonGpu, slurm.jobsGpu):
+            text = _read(func(self.cfg, tasks, "status", 1, 1, "00:01:00"))
+            dispatch = text[text.index("if [[ ${SLURM_ARRAY_TASK_ID}"):]
+            for taskId, status in expected.items():
+                with self.subTest(func=func.__name__, taskId=taskId):
+                    proc = subprocess.run([zsh, "-f", "-c", dispatch], capture_output=True,
+                                          text=True, timeout=30, check=False,
+                                          env={"PATH": "", "SLURM_ARRAY_TASK_ID": taskId})
+                    self.assertEqual(proc.returncode, status, proc.stderr)
+                    if taskId in ("4", "0"):
+                        self.assertIn(f"No task for SLURM_ARRAY_TASK_ID={taskId}",
+                                      proc.stderr)
 
     def test_local_scripts(self) -> None:
         """jobsLocal: an executable zsh script; parallel mode throttles with sem."""
