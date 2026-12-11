@@ -571,7 +571,7 @@ class Pattern:
             yield ret
 
     def loadSeqletCoordinates(self, contribH5fp: h5py.File, modiscoWindow: int) -> None:
-        """Read in seqlet coordinates saved in the contribution hdf5.
+        r"""Read in seqlet coordinates saved in the contribution hdf5.
 
         :param contribH5fp: The h5py file that was used to run modisco.
         :param modiscoWindow: How wide of a window was Modisco run with?
