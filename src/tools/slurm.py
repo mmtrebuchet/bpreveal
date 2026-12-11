@@ -30,11 +30,9 @@ def configSlurm(shellRcFiles: list[str] | str, envName: str, workingDirectory: s
     :param workingDirectory: The directory where your code is based. Slurm
         scripts will be placed in <workingDirectory>/slurm/<jobName>.slurm, and
         logs will be in <workingDirectory>/logs/<jobName>_<jobId>.out (for an array
-        job, <jobName>_<arrayJobId>_<taskId>.out). Both subdirectories must
-        already exist.
+        job, <jobName>_<arrayJobId>_<taskId>.out).
     :param modules: A list of modules that should be loaded before the job starts.
         Default: bedtools, meme, bedops, ucsc, bowtie2, samtools, and sratoolkit.
-    :raise FileNotFoundError: If <workingDirectory>/logs doesn't exist.
     :return: A configuration dictionary with the keys ``workDir``, ``sourceShell``,
         ``condaString``, ``gpuType``, ``maxJobs`` and ``moduleString``. ``gpuType`` is
         ``"any"``. To request a specific GPU type in :py:func:`jobsGpu`, set it
@@ -45,7 +43,6 @@ def configSlurm(shellRcFiles: list[str] | str, envName: str, workingDirectory: s
         shellRcFiles = [shellRcFiles]
     sourceShell = "".join(f"source {rcFile}\n" for rcFile in shellRcFiles)
 
-    _checkLogDir(workingDirectory)
     moduleString = "\n".join([f"ml {module}" for module in modules])
 
     assert envName != "ml", "Loading the bpreveal module is no longer supported."
@@ -333,10 +330,9 @@ def writeDependencyScript(config: dict, jobspecs: list[list[str | list[str]]],
         all the jobs, with no slurm dependency stuff.
     :param cancelScript: Name of a script to write that contains commands to
         cancel all of the jobs in this array (including extension)
-    :raise FileNotFoundError: If local is True and <workDir>/logs doesn't exist.
+    :raise FileNotFoundError: If <workDir>/logs doesn't exist.
     """
-    if local:
-        _checkLogDir(config["workDir"])
+    _checkLogDir(config["workDir"])
     outFname = config["workDir"] + f"/slurm/{wholeJobName}.zsh"
     jobOrder, jobToDepNumber = _buildJobTree(jobspecs)
 

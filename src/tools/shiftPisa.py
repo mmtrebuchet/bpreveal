@@ -94,7 +94,7 @@ def doShift(pisaFnames: list[str], shifts: list[int], outFname: str) -> None:
     """
     if all(s == 0 for s in shifts):
         raise ValueError("At least one shift must be nonzero.")
-    pisaFps = [h5py.File(x, "r") for x in pisaFnames]
+    pisaFps = [h5py.File(x, "r", locking=False) for x in pisaFnames]
     with h5py.File(outFname, "w") as outFp:
         # Load up the data that doesn't change.
         for fieldName in ("chrom_names", "chrom_sizes", "coords_chrom",

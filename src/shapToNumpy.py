@@ -58,7 +58,7 @@ def main() -> None:
     args = getParser().parse_args()
     logUtils.setBooleanVerbosity(args.verbose)
     logUtils.info(f"Loading input file {args.h5}.")
-    inFile = h5py.File(args.h5, "r")
+    inFile = h5py.File(args.h5, "r", locking=False)
     if args.seqs is not None:
         flipAndSave(inFile["input_seqs"], args.seqs, ONEHOT_T)
         logUtils.info("Saved sequences.")
