@@ -292,6 +292,7 @@ class Screen:
 
     def updateStatus(self, winName: str) -> None:
         r"""Update the status box to indicate which area is active.
+
         #ifdef MAN_PAGE
         :param winName: A character, one of ``BλEMDX``.
             If winName is ``X`` or ``F``, starts the shutdown process.

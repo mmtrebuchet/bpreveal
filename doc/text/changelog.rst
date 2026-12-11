@@ -10,7 +10,7 @@ BPReveal 5.x
 BPReveal 5.3.x
 ^^^^^^^^^^^^^^
 
-BPReveal 5.3.0, 2026-10-29
+BPReveal 5.3.0, 2026-12-11
 ''''''''''''''''''''''''''
 
 DEPRECATIONS:

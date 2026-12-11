@@ -323,7 +323,7 @@ class Supervisor:
             raise error
         return item
 
-    def empty(self, q: multiprocessing.queues.Queue) -> bool:
+    def empty(self, q: multiprocessing.queues.Queue) -> bool:  # noqa: D402
         """Like ``q.empty()``, for a queue you read with :py:meth:`get`.
 
         :param q: The queue.
@@ -336,7 +336,7 @@ class Supervisor:
         reader = self._readerFor(q)
         return reader.items.empty() and q.empty()
 
-    def put(self, q: multiprocessing.queues.Queue, item: Any) -> None:
+    def put(self, q: multiprocessing.queues.Queue, item: Any) -> None:  # noqa: D402
         """Like ``q.put(item)``, but raise instead of blocking forever if a child dies.
 
         :param q: The queue to write to.

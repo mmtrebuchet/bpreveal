@@ -286,6 +286,7 @@ def percentileStats(name: str, vector: np.ndarray, jsonDict: dict,
         outputFp.write(f"{name:10s}{quantileStr}\t{vector.shape[0]:d}\n")
 
 
+# pylint: disable=too-many-statements
 def receiveThread(numRegions: int, outputQueue: multiprocessing.queues.Queue,
                   skipZeroes: bool, jsonOutput: bool, jsonDict: dict,
                   outputFile: str | None, supervisor: Supervisor) -> None:
@@ -374,6 +375,7 @@ def receiveThread(numRegions: int, outputQueue: multiprocessing.queues.Queue,
         outputFp.flush()
     else:
         outputFp.close()
+# pylint: enable=too-many-statements
 
 
 def runMetrics(reference: str, predicted: str, regions: str, threads: int, applyAbs: bool,

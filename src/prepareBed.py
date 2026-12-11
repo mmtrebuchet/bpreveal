@@ -535,6 +535,7 @@ def filterByMinCounts(config: dict,  # pylint: disable=redundant-returns-doc
     pbar.close()
 
 
+# pylint: disable=too-many-branches
 def validateRegions(config: dict, regions: pybedtools.BedTool,
                     genome: pysam.FastaFile, bigwigLists: list[list[str]],
                     numThreads: int) -> tuple[pybedtools.BedTool, pybedtools.BedTool]:
@@ -632,6 +633,7 @@ def validateRegions(config: dict, regions: pybedtools.BedTool,
     else:
         rejects = pybedtools.BedTool(rejectedRegions)
     return (pybedtools.BedTool(filteredRegions), rejects)
+# pylint: enable=too-many-branches
 
 
 def rewriteOldBigwigsFormat(config: dict) -> None:

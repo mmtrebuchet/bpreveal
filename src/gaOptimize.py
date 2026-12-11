@@ -996,9 +996,7 @@ def sortedCorruptors(corruptorList: list[CORRUPTOR_T]) -> list[CORRUPTOR_T]:
 
     :param corruptorList: A list of corruptors (not necessarily valid)
     :return: A (newly-allocated) sorted list of corruptors obeying the above properties.
-
     """
-
     corruptorNums = {"A": 0, "C": 1, "G": 2, "T": 3,
                      "d": 4, "r": 5,
                      "Ǎ": 99, "Č": 99, "Ǧ": 99, "Ť": 99,
@@ -1036,7 +1034,6 @@ def joinCorruptorLists(corruptorList1: list[CORRUPTOR_T], corruptorList2: list[C
     :return: A list of corruptors sorted by position but possibly
         invalid due to having multiple SNPs or deletions at one locus.
     """
-
     ret = []
     readHead1 = 0
     readHead2 = 0

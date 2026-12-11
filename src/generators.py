@@ -66,6 +66,7 @@ class H5BatchGenerator(keras.utils.Sequence):
 
     def addMeanCounts(self) -> None:
         r"""For all heads, calculate the average number of reads over all regions.
+
         #ifdef MAN_PAGE
         In the BPNet paper, it was shown that λ½ = ĉ/2, where ĉ is the average
         number of counts in each region, and if that value of λ is used in as the

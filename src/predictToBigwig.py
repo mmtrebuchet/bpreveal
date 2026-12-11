@@ -195,6 +195,8 @@ def writeBigWig(inH5Fname: str, outFname: str, headID: int, taskID: int, mode: s
     :param negate: Should the predictions be negated in the output bigwig?
         Useful for chip-nexus.
     :param numThreads: How many threads should be used?
+    :raise BaseException: If something goes wrong in one of the child
+        processes.
     """
     inH5 = h5py.File(inH5Fname, "r", locking=False)
     logUtils.info(f"Starting to write {outFname}, head {headID} task {taskID}")
