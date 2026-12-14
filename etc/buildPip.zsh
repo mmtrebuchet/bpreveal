@@ -24,7 +24,7 @@ then
     runAndCheck uv build
 
     cd dist/
-    runAndCheck auditwheel repair --plat manylinux_2_17_x86_64 bpreveal-${BPREVEAL_VERSION}-cp312-cp312-linux_x86_64.whl
+    runAndCheck auditwheel repair --plat manylinux_2_17_x86_64 bpreveal-${BPREVEAL_VERSION}-cp314-cp314-linux_x86_64.whl
 
     cp bpreveal-${BPREVEAL_VERSION}.tar.gz wheelhouse
 
