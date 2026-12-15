@@ -63,12 +63,13 @@ There are two ways to install BPReveal: `pip` or `conda`. For most users, `pip` 
 be easier, but the `conda` install offers more flexibility and is better if
 you're working on the BPReveal source code.
 
-To install BPReveal with pip, download the wheel file from one of the releases on
-GitHub, and run `pip install bpreveal-x.y.z-cp314-cp314-linux_x86_64.whl`.
+To install BPReveal with pip, simply run `pip install bpreveal`.
 I would recommend setting up a conda environment or other virtual environment,
 because BPReveal pulls in a lot of other dependencies.
 You will need Python 3.14 in this environment, which you can specify when you
 create it: `conda create -n bpreveal python=3.14`
+You will also need to have bedtools on your path. You can install it with conda:
+`conda install bedtools`.
 
 To install BPReveal as a conda environment, EDIT and then run one of the
 `buildConda` scripts in the root directory. If you're using the Cerebro cluster

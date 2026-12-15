@@ -1,7 +1,7 @@
 #!/usr/bin/env zsh
 
 BPREVEAL_PATH=..
-BPREVEAL_VERSION=5.3.0.post1
+BPREVEAL_VERSION=5.3.0
 
 runAndCheck() {
     currentCommand=$@
